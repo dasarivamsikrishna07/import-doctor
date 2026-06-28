@@ -1,0 +1,61 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "importdoctor"
+version = "0.1.0"
+description = "Offline desktop data quality platform: validate and repair CSV/Excel/JSON/XML."
+requires-python = ">=3.12"
+# Runtime dependencies per docs/09-adr/ADR-004-parsing-libraries.md.
+# The domain layer imports NONE of these (it is pure stdlib); they are used only by
+# the infrastructure layer. During domain-only development install with `--no-deps`.
+dependencies = [
+    "PySide6",
+    "pandas",
+    "pyarrow",
+    "openpyxl",
+    "xlrd",
+    "ijson",
+    "lxml",
+    "charset-normalizer",
+]
+
+[project.optional-dependencies]
+dev = ["mypy", "ruff", "import-linter", "pytest", "pytest-cov"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/importdoctor"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S", "ANN", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests may use assert, need no return annotations, and parse their own trusted XML output.
+"tests/**" = ["S101", "ANN001", "ANN201", "ANN202", "S314", "S320"]
+# openpyxl/lxml are untyped C libraries; their objects are an Any boundary in these adapters.
+"src/importdoctor/infrastructure/parsers/xlsx_parser.py" = ["ANN401"]
+"src/importdoctor/infrastructure/parsers/xml_parser.py" = ["ANN401"]
+
+[tool.pytest.ini_options]
+addopts = "--strict-markers --strict-config -ra"
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.coverage.run]
+branch = true
+source = ["importdoctor"]
+
+[tool.coverage.report]
+# Protocol/ABC method bodies are ``...`` stubs and are never executed; exclude them and
+# other unexecutable lines so coverage reflects real logic.
+exclude_also = [
+    "^\\s*\\.\\.\\.$",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]

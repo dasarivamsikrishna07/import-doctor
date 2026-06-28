@@ -1,0 +1,29 @@
+"""The execution plan: rules partitioned into streaming vs. finalize phases.
+
+See ``docs/03-engine/01-rule-engine.md`` §6. Streaming rules (CELL/ROW/COLUMN) run as each
+chunk arrives; finalize rules (CROSS_ROW/DATASET) accumulate and emit after the last chunk.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from importdoctor.domain.rules.base import Rule, RuleScope
+
+_STREAMING_SCOPES = frozenset({RuleScope.CELL, RuleScope.ROW, RuleScope.COLUMN})
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutionPlan:
+    """An ordered plan: streaming rules run per-chunk; finalize rules run at the end."""
+
+    streaming: tuple[Rule, ...]
+    finalize: tuple[Rule, ...]
+
+
+def build_plan(rules: tuple[Rule, ...]) -> ExecutionPlan:
+    """Partition ``rules`` (sorted by ``rule_id`` for determinism) into the two phases."""
+    ordered = sorted(rules, key=lambda r: r.rule_id)
+    streaming = tuple(r for r in ordered if r.metadata.category in _STREAMING_SCOPES)
+    finalize = tuple(r for r in ordered if r.metadata.category not in _STREAMING_SCOPES)
+    return ExecutionPlan(streaming=streaming, finalize=finalize)

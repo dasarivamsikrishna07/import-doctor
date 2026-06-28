@@ -1,0 +1,123 @@
+"""Tests for the CSV/TSV parser adapter."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from importdoctor.domain.errors import OperationCancelled
+from importdoctor.domain.models.parsing import ParseResult
+from importdoctor.domain.models.session import ParseOptions
+from importdoctor.domain.ports import Parser
+from importdoctor.infrastructure.dataset.arrow_dataset import ArrowDatasetFactory
+from importdoctor.infrastructure.parsers.csv_parser import CsvParser
+from tests.fakes.fake_ports import AlwaysCancel, NeverCancel
+
+
+def _parse(path: Path, options: ParseOptions | None = None) -> ParseResult:
+    sink = ArrowDatasetFactory().new_sink()
+    return CsvParser().parse(str(path), options or ParseOptions(), sink, NeverCancel())
+
+
+def _write(path: Path, content: str, *, encoding: str = "utf-8") -> Path:
+    path.write_text(content, encoding=encoding)
+    return path
+
+
+def test_satisfies_parser_protocol() -> None:
+    parser = CsvParser()
+    assert isinstance(parser, Parser)
+    assert parser.format_id == "csv"
+
+
+def test_ragged_row_raises_parse_error(tmp_path: Path) -> None:
+    from importdoctor.domain.errors import ParseError
+
+    file = _write(tmp_path / "ragged.csv", "a,b\n1,2,3\n")
+    with pytest.raises(ParseError):
+        _parse(file)
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [("a.csv", True), ("a.TSV", True), ("a.txt", True), ("a.xlsx", False), ("a", False)],
+)
+def test_can_parse_by_extension(name: str, expected: bool) -> None:
+    assert CsvParser().can_parse(name) is expected
+
+
+def test_parse_basic_comma(tmp_path: Path) -> None:
+    file = _write(tmp_path / "people.csv", "name,age\nalice,30\nbob,25\n")
+    result = _parse(file)
+    ds = result.dataset
+    assert [c.name for c in ds.columns] == ["name", "age"]
+    assert ds.n_rows() == 2
+    assert ds.get(0, "name") == "alice"
+    assert ds.get(1, "age") == 25
+    assert result.stats.rows_emitted == 2
+
+
+def test_sniff_detects_semicolon(tmp_path: Path) -> None:
+    file = _write(tmp_path / "s.csv", "a;b;c\n1;2;3\n4;5;6\n")
+    sniff = CsvParser().sniff(str(file))
+    assert sniff.options.delimiter == ";"
+    assert sniff.format_id == "csv"
+
+
+def test_parse_autodetects_delimiter(tmp_path: Path) -> None:
+    file = _write(tmp_path / "s.csv", "a;b\nx;y\n")
+    ds = _parse(file).dataset
+    assert [c.name for c in ds.columns] == ["a", "b"]
+    assert ds.get(0, "b") == "y"
+
+
+def test_parse_tab_delimited(tmp_path: Path) -> None:
+    file = _write(tmp_path / "t.tsv", "a\tb\n1\t2\n")
+    ds = _parse(file).dataset
+    assert [c.name for c in ds.columns] == ["a", "b"]
+    assert ds.get(0, "a") == 1
+
+
+def test_null_tokens_become_none(tmp_path: Path) -> None:
+    file = _write(tmp_path / "n.csv", "a,b\n1,\n2,NA\n")
+    ds = _parse(file).dataset
+    assert ds.get(0, "b") is None
+    assert ds.get(1, "b") is None
+
+
+def test_utf8_bom_is_stripped(tmp_path: Path) -> None:
+    file = _write(tmp_path / "bom.csv", "﻿name,age\nalice,30\n", encoding="utf-8")
+    sniff = CsvParser().sniff(str(file))
+    assert sniff.detected_encoding == "utf-8-sig"
+    ds = _parse(file).dataset
+    assert [c.name for c in ds.columns] == ["name", "age"]
+
+
+def test_no_header_autogenerates_names(tmp_path: Path) -> None:
+    file = _write(tmp_path / "h.csv", "1,2,3\n4,5,6\n")
+    ds = _parse(file, ParseOptions(has_header=False, delimiter=",", encoding="utf-8")).dataset
+    assert [c.name for c in ds.columns] == ["f0", "f1", "f2"]
+    assert ds.n_rows() == 2
+
+
+def test_empty_file_yields_empty_dataset_and_info_issue(tmp_path: Path) -> None:
+    file = _write(tmp_path / "empty.csv", "")
+    result = _parse(file)
+    assert result.dataset.n_rows() == 0
+    assert any(issue.rule_id == "parser.csv.empty-input" for issue in result.issues)
+
+
+def test_cancellation_raises(tmp_path: Path) -> None:
+    file = _write(tmp_path / "c.csv", "a,b\n1,2\n3,4\n")
+    sink = ArrowDatasetFactory().new_sink()
+    with pytest.raises(OperationCancelled):
+        CsvParser().parse(str(file), ParseOptions(), sink, AlwaysCancel())
+
+
+def test_progress_callback_reports_completion(tmp_path: Path) -> None:
+    file = _write(tmp_path / "p.csv", "a,b\n1,2\n")
+    seen: list[int] = []
+    sink = ArrowDatasetFactory().new_sink()
+    CsvParser().parse(str(file), ParseOptions(), sink, NeverCancel(), on_progress=seen.append)
+    assert seen[-1] == 100
