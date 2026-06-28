@@ -1,0 +1,133 @@
+"""Tests for the Arrow-backed Dataset, builder, and factory."""
+
+from __future__ import annotations
+
+import pyarrow as pa
+import pytest
+
+from importdoctor.domain.errors import ImportDoctorError
+from importdoctor.domain.models.column import ColumnSpec, ColumnType
+from importdoctor.domain.models.dataset import Dataset, DatasetChunk
+from importdoctor.infrastructure.dataset.arrow_dataset import (
+    ArrowDataset,
+    ArrowDatasetFactory,
+)
+
+
+def _dataset() -> ArrowDataset:
+    return ArrowDataset(pa.table({"name": ["a", "b", "c"], "age": [1, 2, 3]}))
+
+
+def test_satisfies_dataset_protocol() -> None:
+    assert isinstance(_dataset(), Dataset)
+
+
+def test_columns_and_inferred_types() -> None:
+    columns = _dataset().columns
+    assert [c.name for c in columns] == ["name", "age"]
+    assert columns[0].inferred_type is ColumnType.STRING
+    assert columns[1].inferred_type is ColumnType.INTEGER
+
+
+def test_n_rows() -> None:
+    assert _dataset().n_rows() == 3
+
+
+def test_get_by_name_and_index_agree() -> None:
+    ds = _dataset()
+    assert ds.get(0, "name") == ds.get(0, 0) == "a"
+    assert ds.get(2, "age") == ds.get(2, 1) == 3
+
+
+def test_set_writes_to_staging_overlay() -> None:
+    ds = _dataset()
+    ds.set(0, "name", "Z")
+    assert ds.get(0, "name") == "Z"
+    assert ds.get(0, 0) == "Z"
+
+
+def test_iter_column_applies_overlay() -> None:
+    ds = _dataset()
+    ds.set(1, "age", 99)
+    assert list(ds.iter_column("age")) == [1, 99, 3]
+
+
+def test_chunks_partition_in_order() -> None:
+    ds = ArrowDataset(pa.table({"n": list(range(10))}))
+    chunks = list(ds.chunks(4))
+    assert [c.start_row for c in chunks] == [0, 4, 8]
+    assert [c.n_rows for c in chunks] == [4, 4, 2]
+    assert [v for c in chunks for v in c.data["n"]] == list(range(10))
+
+
+def test_chunks_reflect_staging() -> None:
+    ds = _dataset()
+    ds.set(0, "name", "Z")
+    first = next(ds.chunks(10))
+    assert first.data["name"][0] == "Z"
+
+
+def test_chunks_rejects_nonpositive_size() -> None:
+    with pytest.raises(ValueError, match="positive"):
+        next(_dataset().chunks(0))
+
+
+@pytest.mark.parametrize(
+    "access",
+    [lambda ds: ds.get(99, "name"), lambda ds: ds.get(0, "missing"), lambda ds: ds.get(0, 5)],
+)
+def test_out_of_range_access_raises(access) -> None:
+    with pytest.raises(ImportDoctorError):
+        access(_dataset())
+
+
+def test_builder_roundtrip_across_chunks() -> None:
+    sink = ArrowDatasetFactory().new_sink()
+    sink.begin([ColumnSpec("a", 0), ColumnSpec("b", 1)])
+    sink.append_chunk(DatasetChunk(0, 2, {"a": [1, 2], "b": ["x", "y"]}))
+    sink.append_chunk(DatasetChunk(2, 1, {"a": [3], "b": ["z"]}))
+    ds = sink.finish()
+    assert isinstance(ds, Dataset)
+    assert ds.n_rows() == 3
+    assert ds.get(2, "b") == "z"
+    assert ds.get(0, "a") == 1
+
+
+def test_empty_builder_yields_empty_dataset() -> None:
+    sink = ArrowDatasetFactory().new_sink()
+    sink.begin([])
+    ds = sink.finish()
+    assert ds.n_rows() == 0
+    assert ds.columns == ()
+
+
+def test_arrow_type_mapping_across_types() -> None:
+    import datetime
+    from decimal import Decimal
+
+    table = pa.table(
+        {
+            "flag": pa.array([True, False]),
+            "ratio": pa.array([1.5, 2.5]),
+            "amount": pa.array([Decimal("1.00"), Decimal("2.00")], type=pa.decimal128(5, 2)),
+            "day": pa.array([datetime.date(2026, 1, 1), datetime.date(2026, 1, 2)]),
+            "ts": pa.array(
+                [datetime.datetime(2026, 1, 1, 9, 0), datetime.datetime(2026, 1, 2, 9, 0)]
+            ),
+            "tags": pa.array([[1, 2], [3]], type=pa.list_(pa.int64())),
+        }
+    )
+    types = {c.name: c.inferred_type for c in ArrowDataset(table).columns}
+    assert types["flag"] is ColumnType.BOOLEAN
+    assert types["ratio"] is ColumnType.FLOAT
+    assert types["amount"] is ColumnType.FLOAT
+    assert types["day"] is ColumnType.DATE
+    assert types["ts"] is ColumnType.DATETIME
+    assert types["tags"] is ColumnType.UNKNOWN
+
+
+def test_rich_values_normalized_to_strings() -> None:
+    import datetime
+
+    ds = ArrowDataset(pa.table({"day": pa.array([datetime.date(2026, 1, 1)])}))
+    assert ds.get(0, "day") == "2026-01-01"

@@ -1,0 +1,39 @@
+[importlinter]
+root_packages =
+    importdoctor
+include_external_packages = True
+
+# NOTE (incremental build): contracts are added as layers land (import-linter requires
+# referenced packages to exist). The ui layer / full "layers" contract activate when ui lands.
+
+[importlinter:contract:domain-purity]
+name = Domain imports nothing heavy
+type = forbidden
+source_modules =
+    importdoctor.domain
+forbidden_modules =
+    PySide6
+    pandas
+    pyarrow
+    openpyxl
+    xlrd
+    ijson
+    lxml
+    charset_normalizer
+
+[importlinter:contract:application-isolation]
+name = Application depends only on domain (no infra, no Qt)
+type = forbidden
+source_modules =
+    importdoctor.application
+forbidden_modules =
+    importdoctor.infrastructure
+    PySide6
+
+[importlinter:contract:infrastructure-isolation]
+name = Infrastructure does not import the application layer
+type = forbidden
+source_modules =
+    importdoctor.infrastructure
+forbidden_modules =
+    importdoctor.application

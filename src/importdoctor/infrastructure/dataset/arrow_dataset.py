@@ -1,0 +1,155 @@
+"""Arrow-backed columnar :class:`Dataset` and its streaming builder/factory.
+
+The canonical in-memory store is a ``pyarrow.Table``. Fixes are applied to a sparse
+**staging overlay** (``{(row, col_index): value}``) so the parsed base is never mutated and
+the source file is never touched (see ``docs/02-architecture/06-large-file-streaming.md``).
+
+Cell access supports both column name and index (per the domain ``Dataset`` contract).
+Rich Arrow values (dates/decimals) are normalized to the domain ``CellValue`` set
+(str/number/bool/None) on read; dates/datetimes are returned as ISO strings.
+
+NOTE (deferred): spill-to-disk / memory-mapping for files exceeding the resident budget is
+specified in the streaming doc and not yet implemented — this builder accumulates in RAM.
+The ``Dataset`` interface is unchanged when spill is added.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator, Sequence
+
+import pyarrow as pa
+
+from importdoctor.domain.errors import ImportDoctorError
+from importdoctor.domain.models.column import ColumnSpec, ColumnType
+from importdoctor.domain.models.dataset import DatasetChunk
+from importdoctor.domain.types import CellValue, ColumnRef
+
+
+def _map_arrow_type(arrow_type: pa.DataType) -> ColumnType:
+    """Map a pyarrow data type to the domain :class:`ColumnType`."""
+    if pa.types.is_boolean(arrow_type):
+        return ColumnType.BOOLEAN
+    if pa.types.is_integer(arrow_type):
+        return ColumnType.INTEGER
+    if pa.types.is_floating(arrow_type) or pa.types.is_decimal(arrow_type):
+        return ColumnType.FLOAT
+    if pa.types.is_date(arrow_type):
+        return ColumnType.DATE
+    if pa.types.is_timestamp(arrow_type):
+        return ColumnType.DATETIME
+    if pa.types.is_string(arrow_type) or pa.types.is_large_string(arrow_type):
+        return ColumnType.STRING
+    return ColumnType.UNKNOWN
+
+
+def to_cell_value(value: object) -> CellValue:
+    """Normalize a Python value from Arrow into the domain ``CellValue`` set."""
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    # Dates, datetimes, Decimals, etc. are represented canonically as strings.
+    return str(value)
+
+
+class ArrowDataset:
+    """A :class:`Dataset` backed by a ``pyarrow.Table`` with a staging overlay."""
+
+    def __init__(self, table: pa.Table) -> None:
+        self._table = table
+        self._names: tuple[str, ...] = tuple(table.column_names)
+        self._index: dict[str, int] = {name: i for i, name in enumerate(self._names)}
+        self._staging: dict[tuple[int, int], CellValue] = {}
+
+    def _col_index(self, col: ColumnRef) -> int:
+        if isinstance(col, int):
+            if not 0 <= col < len(self._names):
+                raise ImportDoctorError(f"Column index {col} is out of range")
+            return col
+        try:
+            return self._index[col]
+        except KeyError:
+            raise ImportDoctorError(f"Unknown column {col!r}") from None
+
+    def _check_row(self, row: int) -> None:
+        if not 0 <= row < self._table.num_rows:
+            raise ImportDoctorError(f"Row index {row} is out of range")
+
+    @property
+    def columns(self) -> tuple[ColumnSpec, ...]:
+        return tuple(
+            ColumnSpec(name=name, index=i, inferred_type=_map_arrow_type(self._table.field(i).type))
+            for i, name in enumerate(self._names)
+        )
+
+    def n_rows(self) -> int:
+        return int(self._table.num_rows)
+
+    def get(self, row: int, col: ColumnRef) -> CellValue:
+        col_index = self._col_index(col)
+        self._check_row(row)
+        if (row, col_index) in self._staging:
+            return self._staging[row, col_index]
+        return to_cell_value(self._table.column(col_index)[row].as_py())
+
+    def set(self, row: int, col: ColumnRef, value: CellValue) -> None:
+        col_index = self._col_index(col)
+        self._check_row(row)
+        self._staging[row, col_index] = value
+
+    def iter_column(self, col: ColumnRef) -> Iterator[CellValue]:
+        col_index = self._col_index(col)
+        values = self._table.column(col_index).to_pylist()
+        for row, value in enumerate(values):
+            if (row, col_index) in self._staging:
+                yield self._staging[row, col_index]
+            else:
+                yield to_cell_value(value)
+
+    def chunks(self, size: int) -> Iterator[DatasetChunk]:
+        if size <= 0:
+            raise ValueError("chunk size must be positive")
+        total = self._table.num_rows
+        for start in range(0, total, size):
+            length = min(size, total - start)
+            window = self._table.slice(start, length)
+            data: dict[str, list[CellValue]] = {}
+            for col_index, name in enumerate(self._names):
+                values = [to_cell_value(v) for v in window.column(col_index).to_pylist()]
+                for offset in range(length):
+                    key = (start + offset, col_index)
+                    if key in self._staging:
+                        values[offset] = self._staging[key]
+                data[name] = values
+            yield DatasetChunk(start_row=start, n_rows=length, data=data)
+
+
+class ArrowDatasetBuilder:
+    """A :class:`DatasetSink` that accumulates streamed chunks into an :class:`ArrowDataset`.
+
+    Columns are accumulated per-column so the final per-column Arrow type is inferred once
+    over all rows (consistent typing across chunks).
+    """
+
+    def __init__(self) -> None:
+        self._names: list[str] = []
+        self._columns: dict[str, list[CellValue]] = {}
+
+    def begin(self, columns: Sequence[ColumnSpec]) -> None:
+        self._names = [spec.name for spec in columns]
+        self._columns = {name: [] for name in self._names}
+
+    def append_chunk(self, chunk: DatasetChunk) -> None:
+        for name in self._names:
+            self._columns[name].extend(chunk.data[name])
+
+    def finish(self) -> ArrowDataset:
+        if not self._names:
+            return ArrowDataset(pa.table({}))
+        table = pa.table({name: pa.array(self._columns[name]) for name in self._names})
+        return ArrowDataset(table)
+
+
+class ArrowDatasetFactory:
+    """A :class:`DatasetFactory` producing :class:`ArrowDatasetBuilder` sinks."""
+
+    def new_sink(self) -> ArrowDatasetBuilder:
+        return ArrowDatasetBuilder()
