@@ -31,22 +31,44 @@ class AppLock:
         self._fd: int | None = None
 
     def acquire(self) -> LockAcquisition:
-        """Take the advisory lock, reporting single-instance and stale-reclaim outcomes."""
+        """Take the advisory lock, reporting single-instance and stale-reclaim outcomes.
+
+        Never raises: if the lock file cannot be read or opened (e.g. another live instance holds
+        a mandatory Windows byte-lock on it), that is reported as ``another_instance`` rather than
+        crashing startup.
+        """
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        pre_existing = self._path.is_file() and bool(self._path.read_text(encoding="utf-8").strip())
-        fd = os.open(self._path, os.O_RDWR | os.O_CREAT, 0o644)
+        pre_existing = self._read_pre_existing()
+        try:
+            fd = os.open(self._path, os.O_RDWR | os.O_CREAT, 0o644)
+        except OSError:
+            # Can't even open it (locked/permission) → assume another instance holds it.
+            return LockAcquisition(acquired=False, another_instance=True, stale_reclaimed=False)
         if not self._try_lock(fd):
             os.close(fd)
             return LockAcquisition(acquired=False, another_instance=True, stale_reclaimed=False)
-        os.ftruncate(fd, 0)
-        os.write(fd, json.dumps({"pid": os.getpid()}).encode("utf-8"))
-        os.fsync(fd)
+        try:
+            os.ftruncate(fd, 0)
+            os.write(fd, json.dumps({"pid": os.getpid()}).encode("utf-8"))
+            os.fsync(fd)
+        except OSError:
+            pass  # best-effort content; holding the lock is what matters
         self._fd = fd
         return LockAcquisition(
             acquired=True,
             another_instance=False,
             stale_reclaimed=pre_existing,
         )
+
+    def _read_pre_existing(self) -> bool:
+        """True if a non-empty lock file already exists (crash signal). Never raises.
+
+        An unreadable lock file (locked by a live instance on Windows) counts as pre-existing.
+        """
+        try:
+            return self._path.is_file() and bool(self._path.read_text(encoding="utf-8").strip())
+        except OSError:
+            return True
 
     def release(self) -> None:
         """Release and remove the lock (idempotent)."""
