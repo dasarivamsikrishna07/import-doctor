@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from functools import partial
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QMainWindow, QStackedWidget, QWidget
 
@@ -18,6 +18,7 @@ from importdoctor.constants import APP_NAME
 from importdoctor.ui.app.command_router import CommandRegistry
 from importdoctor.ui.app.shortcuts import Command, ShortcutManager
 from importdoctor.ui.views.dashboard_view import DashboardView
+from importdoctor.ui.views.data_grid_view import DataGridView
 from importdoctor.ui.views.duplicate_review_view import DuplicateReviewView
 from importdoctor.ui.views.rule_manager_view import RuleManagerView
 from importdoctor.ui.views.validation_view import ValidationView
@@ -26,6 +27,9 @@ from importdoctor.ui.workers.task_manager import TaskManager
 
 class MainWindow(QMainWindow):
     """The application main window shell."""
+
+    openRequested = Signal()  # user asked to open a file (controller shows the picker)
+    openPathRequested = Signal(str)  # user activated a specific recent path
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -39,13 +43,15 @@ class MainWindow(QMainWindow):
         self._stack = QStackedWidget(self)
         self.setCentralWidget(self._stack)
 
-        # The navigable screens (thin shells; presenters wired at composition).
+        # The navigable screens (thin shells; presenters/controller wired at composition).
         self._dashboard = DashboardView(self)
+        self._data_grid = DataGridView(self)
         self._validation = ValidationView(self)
         self._duplicates = DuplicateReviewView(self)
         self._rules = RuleManagerView(self)
         self._screens: dict[str, QWidget] = {
             "dashboard": self._dashboard,
+            "data": self._data_grid,
             "validation": self._validation,
             "duplicates": self._duplicates,
             "rules": self._rules,
@@ -53,9 +59,22 @@ class MainWindow(QMainWindow):
         for widget in self._screens.values():
             self._stack.addWidget(widget)
 
+        # Dashboard intent -> window-level open signals (the controller consumes them).
+        self._dashboard.openFileRequested.connect(self.openRequested)
+        self._dashboard.importRequested.connect(self.openRequested)
+        self._dashboard.recentActivated.connect(self.openPathRequested)
+
         self._build_menus()
         self._register_commands()
         self.statusBar().showMessage("Ready")
+
+    @property
+    def data_grid(self) -> DataGridView:
+        return self._data_grid
+
+    @property
+    def validation(self) -> ValidationView:
+        return self._validation
 
     # --- accessors ---------------------------------------------------------------------------
 
@@ -91,10 +110,10 @@ class MainWindow(QMainWindow):
         file_menu = self.menuBar().addMenu("&File")
         open_action = QAction("&Open…", self)
         open_action.setShortcut("Ctrl+O")
-        open_action.triggered.connect(self._dashboard.openFileRequested)
+        open_action.triggered.connect(self.openRequested)
         file_menu.addAction(open_action)
         import_action = QAction("&Import data…", self)
-        import_action.triggered.connect(self._dashboard.importRequested)
+        import_action.triggered.connect(self.openRequested)
         file_menu.addAction(import_action)
         file_menu.addSeparator()
         quit_action = QAction("&Quit", self)
@@ -105,6 +124,7 @@ class MainWindow(QMainWindow):
         view_menu = self.menuBar().addMenu("&View")
         for name, label in (
             ("dashboard", "&Dashboard"),
+            ("data", "&Data"),
             ("validation", "&Validation"),
             ("duplicates", "D&uplicates"),
             ("rules", "&Rules"),

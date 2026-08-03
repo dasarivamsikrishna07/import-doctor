@@ -16,9 +16,15 @@
   via pytest-qt offscreen). All gates green (ruff, ruff-format, mypy --strict, import-linter
   [**6 contracts** incl. the full `layers` contract], pytest). End-to-end open→validate→export test
   passes through the wired composition root.
+- **UI is wired to the engine (usable app):** the composition root builds a `WorkspaceController`
+  connecting Open → parse (worker) → data grid → auto-validate (worker, streamed issues) → health,
+  plus export. Verified end-to-end under WSL: opening a dirty CSV renders rows, runs validation on
+  a worker thread, and shows issues + a health score. The pyarrow×QThread deadlock is resolved by
+  a startup `warm_up()` that initializes the heavy C extensions on the main thread first.
 - **Release-time follow-ups (not code):** production code-signing certs, the update endpoint URL,
-  and the license signing key are supplied at release (delivery decision #6); validate real
-  on-Qt-thread parsing on target desktop platforms (RECONCILIATIONS #15).
+  and the license signing key are supplied at release (delivery decision #6). **Packaging note:**
+  the theme QSS loads via a `__file__`-relative path that must be made frozen-bundle-safe
+  (`sys._MEIPASS` / `importlib.resources`) before a PyInstaller build will run — see below.
 - **GitHub:** private repo `dasarivamsikrishna07/import-doctor` (branch `main`).
 
 ---

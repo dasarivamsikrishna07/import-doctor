@@ -1,0 +1,64 @@
+"""``DataGridView``: shows the parsed dataset with Validate / Export actions.
+
+A thin shell over :class:`DatasetTableModel` (virtualized). It renders the imported rows and
+emits intent (validate, export) — the controller drives the services. No business logic.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QTableView,
+    QVBoxLayout,
+    QWidget,
+)
+
+from importdoctor.domain.models.dataset import Dataset
+from importdoctor.ui.models.dataset_table_model import DatasetTableModel
+
+
+class DataGridView(QWidget):
+    """Displays imported data and offers Validate / Export."""
+
+    validateRequested = Signal()
+    exportRequested = Signal()
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("DataGrid")
+        layout = QVBoxLayout(self)
+
+        self._summary = QLabel("No file open", self)
+        layout.addWidget(self._summary)
+
+        self._model = DatasetTableModel(parent=self)
+        self._table = QTableView(self)
+        self._table.setModel(self._model)
+        self._table.setAccessibleName("Imported data")
+        self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        layout.addWidget(self._table, 1)
+
+        actions = QHBoxLayout()
+        self._validate = QPushButton("Validate", self)
+        self._export = QPushButton("Export…", self)
+        self._validate.clicked.connect(self.validateRequested)
+        self._export.clicked.connect(self.exportRequested)
+        self._validate.setEnabled(False)
+        self._export.setEnabled(False)
+        actions.addStretch(1)
+        actions.addWidget(self._validate)
+        actions.addWidget(self._export)
+        layout.addLayout(actions)
+
+    def set_dataset(self, dataset: Dataset, *, source_name: str = "") -> None:
+        """Render ``dataset`` and enable the actions."""
+        self._model.set_dataset(dataset)
+        cols = len(dataset.columns)
+        name = f"{source_name}: " if source_name else ""
+        self._summary.setText(f"{name}{dataset.n_rows():,} rows x {cols} columns")
+        self._validate.setEnabled(True)
+        self._export.setEnabled(True)

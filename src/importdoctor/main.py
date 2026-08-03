@@ -15,6 +15,8 @@ from pathlib import Path
 
 from importdoctor.application.config.migrations import migrate
 from importdoctor.application.config.settings import Settings
+from importdoctor.application.services.export_service import ExportService
+from importdoctor.application.services.health_service import HealthService
 from importdoctor.application.services.import_service import ImportService
 from importdoctor.application.services.license_service import LicenseService
 from importdoctor.application.services.recovery_service import RecoveryService
@@ -48,6 +50,8 @@ class Services:
     dataset_factory: ArrowDatasetFactory
     imports: ImportService
     validation: ValidationService
+    health: HealthService
+    export: ExportService
     sessions: SessionService
     recovery: RecoveryService
     licenses: LicenseService
@@ -73,6 +77,8 @@ def build_services(*, data_dir: str | Path, log_dir: str | Path) -> Services:
     dataset_factory = ArrowDatasetFactory()
     imports = ImportService(registry, dataset_factory)
     validation = ValidationService(registry)
+    health = HealthService(config)
+    export = ExportService(registry)
 
     store = FileSessionStore(data)
     sessions = SessionService(store, imports, source_hasher=compute_sha256)
@@ -91,11 +97,34 @@ def build_services(*, data_dir: str | Path, log_dir: str | Path) -> Services:
         dataset_factory=dataset_factory,
         imports=imports,
         validation=validation,
+        health=health,
+        export=export,
         sessions=sessions,
         recovery=recovery,
         licenses=licenses,
         plugin_records=plugin_records,
     )
+
+
+def warm_up(services: Services) -> None:
+    """Initialize heavy C extensions (pyarrow, charset-normalizer) on the MAIN thread.
+
+    Touching these libraries for the first time from a Qt worker thread can deadlock in some
+    environments (notably WSL2). Exercising the full parse+validate path once on the main thread
+    at startup initializes their thread-local state, so subsequent worker-thread parses are safe.
+    Cheap (a tiny in-memory CSV) and harmless on every platform.
+    """
+    import tempfile
+
+    tmp = Path(tempfile.gettempdir()) / "importdoctor-warmup.csv"
+    try:
+        tmp.write_text("a,b\n1,2\n", encoding="utf-8")
+        result = services.imports.open(str(tmp))
+        services.validation.validate(result.dataset)
+    except Exception as exc:
+        services.logger.warning("warmup.failed", error=str(exc))
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def default_data_dir() -> Path:
@@ -111,16 +140,34 @@ def default_log_dir() -> Path:
 
 
 def run(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - launches the GUI
-    """Build the app and run the Qt event loop; returns the process exit code."""
+    """Build the app, wire the UI to the engine, and run the Qt event loop."""
     services = build_services(data_dir=default_data_dir(), log_dir=default_log_dir())
+    warm_up(services)  # initialize heavy C extensions on the main thread (safe worker parses)
 
     # Imported lazily so headless builders/tests never import Qt.
     from importdoctor.ui.app.application import ImportDoctorApp
     from importdoctor.ui.app.main_window import MainWindow
+    from importdoctor.ui.app.workspace_controller import WorkspaceController
 
     app = ImportDoctorApp(argv, services.settings)
     window = MainWindow()
     window.dashboard.set_recent(list(services.sessions.recent()))
+
+    controller = WorkspaceController(
+        window=window,
+        data_grid=window.data_grid,
+        validation_view=window.validation,
+        imports=services.imports,
+        validation=services.validation,
+        health=services.health,
+        export=services.export,
+        tasks=window.tasks,
+        navigate=window.show_screen,
+        auto_validate=services.settings.validate_on_open,
+    )
+    window.openRequested.connect(lambda: controller.prompt_open())
+    window.openPathRequested.connect(controller.prompt_open)
+    controller.statusChanged.connect(window.statusBar().showMessage)
 
     recovery_status = services.recovery.poll()
     if recovery_status.recoverable:
