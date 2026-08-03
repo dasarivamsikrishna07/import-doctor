@@ -8,7 +8,7 @@
 
 # ruff: noqa
 # type: ignore
-from PyInstaller.utils.hooks import collect_all, collect_data_files
+from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules
 
 block_cipher = None
 
@@ -17,11 +17,17 @@ block_cipher = None
 datas = collect_data_files("importdoctor")
 binaries = []
 
+# The rule registry loads built-in rules/fixers via importlib.import_module (dynamic), and the UI
+# is imported lazily — PyInstaller's static analysis misses both. Collect ALL importdoctor
+# submodules so nothing is left out of the bundle.
+appmods = collect_submodules("importdoctor")
+
 # PySide6/pandas/lxml/openpyxl have PyInstaller hooks that collect their Qt runtime / C libs
 # selectively. We only name the modules explicitly so the hooks activate — the app imports Qt
 # LAZILY (inside run()), which PyInstaller's static analysis would otherwise miss. Naming
 # PySide6.QtWidgets pulls in the Qt runtime + shiboken6 via the hook.
 hiddenimports = [
+    *appmods,
     "PySide6.QtCore",
     "PySide6.QtGui",
     "PySide6.QtWidgets",
@@ -50,7 +56,8 @@ a = Analysis(
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],
-    excludes=["tkinter", "matplotlib"],
+    # Trim weight: GUI toolkits we don't use, and the test suites collect_all pulled in.
+    excludes=["tkinter", "matplotlib", "pytest", "pyarrow.tests", "pandas.tests"],
     cipher=block_cipher,
     noarchive=False,
 )
