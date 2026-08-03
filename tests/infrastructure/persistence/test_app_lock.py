@@ -56,3 +56,31 @@ def test_reacquire_after_release_is_clean(tmp_path: Path) -> None:
     # File removed on clean release, so the next acquire sees no stale lock.
     assert lock.acquire().stale_reclaimed is False
     lock.release()
+
+
+def test_acquire_survives_unreadable_lock_file(tmp_path: Path, monkeypatch) -> None:
+    # Simulate a Windows mandatory byte-lock: reading the lock file raises PermissionError.
+    path = tmp_path / "app.lock"
+    path.write_text('{"pid": 1}', encoding="utf-8")
+    lock = AppLock(path)
+
+    def boom(*_a: object, **_k: object) -> str:
+        raise PermissionError("locked by another instance")
+
+    monkeypatch.setattr(Path, "read_text", boom)
+    acq = lock.acquire()  # must not raise
+    assert acq.acquired is True
+    assert acq.stale_reclaimed is True  # unreadable -> treated as pre-existing
+    lock.release()
+
+
+def test_acquire_reports_another_instance_when_open_fails(tmp_path: Path, monkeypatch) -> None:
+    import importdoctor.infrastructure.persistence.app_lock as mod
+
+    def boom(*_a: object, **_k: object) -> int:
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(mod.os, "open", boom)
+    acq = AppLock(tmp_path / "app.lock").acquire()  # must not raise
+    assert acq.acquired is False
+    assert acq.another_instance is True
