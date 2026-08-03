@@ -31,6 +31,25 @@ def test_show_dashboard_switches_stack(qtbot) -> None:
     assert window.stack.currentWidget() is window.dashboard
 
 
+def test_navigation_switches_screens(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show_screen("validation")
+    assert window.stack.currentWidget() is not window.dashboard
+    window.show_screen("dashboard")
+    assert window.stack.currentWidget() is window.dashboard
+
+
+def test_view_commands_registered(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    ids = {c.command_id for c in window.commands.all_commands()}
+    assert {"view.dashboard", "view.validation", "view.duplicates", "view.rules"} <= ids
+    # Running a navigation command switches the screen.
+    window.commands.run("view.rules")
+    assert window.stack.currentWidget() is not window.dashboard
+
+
 def test_app_theme_manager_applies_stylesheet(qapp) -> None:
     # qapp is our ImportDoctorApp (see conftest qapp_cls); theme bootstrap ran at construction.
     assert qapp.theme_manager.resolved in (Theme.LIGHT, Theme.DARK, Theme.HIGH_CONTRAST)
