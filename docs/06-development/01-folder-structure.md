@@ -566,7 +566,8 @@ rule. Current state:
 | Configuration (M18) — `infrastructure/persistence/config_store.py` + `application/config/` | **Implemented** | Qt-free JSON `FileConfigStore` (atomic, corrupt-quarantine, typed reads), `Settings` facade, central `DEFAULTS` catalog, versioned `migrate`. `QSettings` adapter deferred to UI (reconciliation #13). |
 | Logging (M19) — `infrastructure/logging/file_logger.py` | **Implemented** | `RotatingFileLogger` (stdlib logging, 5 MiB×5 rotation), context JSON tail, correlation-id binding, path redaction, local crash reports (retain 20). No network handlers (test-enforced). |
 | Theme System (M20) — `ui/themes/{tokens,qss}.py` + `resources/themes/base.qss` | **Implemented** | Qt-free design tokens (light/dark/high-contrast, colorblind-safe severity palette + icon shapes), theme resolution (system-follow), `{group.key}` QSS renderer. Qt `ThemeManager(QObject)` deferred to the UI shell (reconciliation #14). |
-| `ui/` screens, workers, `main.py` composition root | **Not started** | Phase 4+ (PySide6). |
+| Desktop UI (M21–M33) — `ui/{workers,themes,app,models,presenters,views,dialogs}/` | **Implemented** | PySide6 shell: Worker/`TaskManager` threading bridge, Qt `ThemeManager`, main window + navigable screens (dashboard, validation, issue explorer, duplicate/rule managers, diff), import/export/preferences dialogs, Qt models + filter proxy, presenters, shortcut system, command palette, task center, notifications. Held to pytest-qt smoke tests, omitted from the ≥98% gate. Reconciliation #15 (incl. the pyarrow×QThread env caveat). |
+| `main.py` composition root | **Not started** | Phase 6 (M40). |
 | `.importlinter` contracts | **5 active** | `domain-purity`, `application-isolation`, `infrastructure-isolation`, `sdk-isolation`, `ui-isolation` — all green. The full `layers` contract lands with `main.py` (M40). |
 
 **Standing decision (2026-06-28):** where the detailed engine docs conflict with the lean

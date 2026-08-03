@@ -14,7 +14,7 @@ import itertools
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from PySide6.QtCore import QObject, QThread, Signal, Slot
+from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
 
 from importdoctor.ui.workers.worker import Worker
 
@@ -91,7 +91,11 @@ class TaskManager(QObject):
         worker.message.connect(self._on_message)
         worker.finished.connect(self._on_finished)
         worker.failed.connect(self._on_failed)
-        thread.started.connect(worker.run)
+        # QueuedConnection posts run() into the worker thread's event loop *after* exec() starts.
+        # A DirectConnection would run it during the `started` emission before exec() exists, so a
+        # fast task could emit finished and trigger thread.quit() before the loop is running — the
+        # quit would be lost and the thread (and wait()) would hang forever.
+        thread.started.connect(worker.run, Qt.ConnectionType.QueuedConnection)
         thread.start()
         self.taskStarted.emit(task_id)
         return handle

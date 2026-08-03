@@ -1,0 +1,38 @@
+"""``BulkActionBar``: affected-count confirmation strip for bulk fixes (Module 24).
+
+Renders the count of matching issues and offers Fix all / Ignore. It emits intent only — the
+service computes the preview and applies (with the affected-count confirmation the domain requires
+for bulk operations).
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
+
+
+class BulkActionBar(QWidget):
+    """A compact bar summarizing a selection and offering bulk actions."""
+
+    fixAllRequested = Signal()
+    ignoreRequested = Signal()
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("BulkActionBar")
+        layout = QHBoxLayout(self)
+        self._label = QLabel("", self)
+        self._fix_all = QPushButton("Fix all", self)
+        self._ignore = QPushButton("Ignore", self)
+        self._fix_all.clicked.connect(self.fixAllRequested)
+        self._ignore.clicked.connect(self.ignoreRequested)
+        layout.addWidget(self._label, 1)
+        layout.addWidget(self._fix_all)
+        layout.addWidget(self._ignore)
+        self.set_count(0)
+
+    def set_count(self, count: int) -> None:
+        """Update the summary and enable actions only when there is something to act on."""
+        self._label.setText(f"{count:,} matching issue(s)")
+        self._fix_all.setEnabled(count > 0)
+        self._ignore.setEnabled(count > 0)

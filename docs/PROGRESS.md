@@ -9,13 +9,16 @@
 
 ## TL;DR
 
-- **20 of 40 planned modules implemented.** Engine feature-complete (import → validate → fix →
-  dedupe → health → export across 4 formats); persistence (sessions + crash recovery), the plugin
-  system (SDK + loader), config, logging, and the Qt-free theme foundation now landed.
-- **Quality:** **566 tests, 99% coverage** (non-UI). All gates green (ruff, ruff-format,
-  mypy --strict, import-linter [5 contracts], pytest).
-- **Next up:** Phase 4 — Desktop UI (Modules 21–33, PySide6) → Phase 5/6 (hardening, delivery,
-  final integration).
+- **33 of 40 planned modules implemented.** Engine feature-complete; persistence, plugins, config,
+  logging, theming done; **the full PySide6 desktop UI (dashboard → validation → issue explorer →
+  duplicate/rule managers → diff → export/preferences dialogs → shortcuts, command palette, task
+  center, notifications) now landed** on the worker/TaskManager threading bridge.
+- **Quality:** **635 tests, 99% core coverage** (UI excluded per policy, smoke-tested via
+  pytest-qt offscreen). All gates green (ruff, ruff-format, mypy --strict, import-linter
+  [5 contracts], pytest).
+- **Next up:** Phase 5 — Hardening & Delivery (Modules 34–39) → Phase 6 — Final Integration
+  (Module 40: `main.py` composition root wiring services→presenters→UI, full `layers` contract,
+  end-to-end tests, packaging).
 - **GitHub:** private repo `dasarivamsikrishna07/import-doctor` (branch `main`).
 
 ---
@@ -118,13 +121,34 @@ Import-linter now enforces **5 contracts** (domain-purity, application-isolation
 infrastructure-isolation, sdk-isolation, ui-isolation). See `RECONCILIATIONS.md` #12–#14 for the
 scoping decisions (Qt-free config/theme, native benchmark harness, SDK subpackage).
 
-## Next: Phase 4 — Desktop UI (Modules 21–33, PySide6)
+## Phase 4 — Desktop UI (Modules 21–33, PySide6) — ✅ DONE
 
-Requires adding PySide6 as a build dependency. Introduce `ui/workers/` + the Qt `TaskManager`
-bridge with the first async screen; all screens are thin shells over the Phase 1–3 services.
-Add the Qt `ThemeManager(QObject)` + live `QApplication` styling (Module 20 follow-up). UI is
-held to ~60% via pytest-qt and is omitted from the ≥98% core coverage gate. The full `layers`
-import-linter contract lands in the final integration module (40).
+| # | Module | Key locations |
+|---|--------|---------------|
+| — | UI foundation | `ui/workers/{worker,task_manager,service_workers}.py`, `ui/themes/theme_manager.py`, `ui/app/{application,main_window}.py` |
+| 21 | Dashboard | `ui/views/{dashboard_view,health_panel}.py` |
+| 22 | Import Wizard | `ui/dialogs/import_options_dialog.py`, `ui/presenters/import_presenter.py` |
+| 23 | Validation Screen | `ui/views/validation_view.py`, `ui/presenters/validation_presenter.py` |
+| 24 | Issue Explorer | `ui/models/{issue_list_model,issue_filter_proxy}.py`, `ui/views/{issue_explorer_view,bulk_action_bar}.py` |
+| 25 | Duplicate Manager | `ui/views/duplicate_review_view.py` |
+| 26 | Rule Manager | `ui/views/rule_manager_view.py` |
+| 27 | Diff Viewer | `ui/models/{dataset_table_model,diff_table_model}.py`, `ui/views/diff_view.py` |
+| 28 | Export Wizard | `ui/dialogs/export_dialog.py` |
+| 29 | Preferences | `ui/dialogs/preferences_dialog.py` |
+| 30 | Keyboard Shortcuts | `ui/app/shortcuts.py` |
+| 31 | Command Palette | `ui/app/command_router.py`, `ui/views/command_palette.py`, spec `05-ui-ux/07` |
+| 32 | Background Task Center | `ui/views/task_center.py`, spec `05-ui-ux/08` |
+| 33 | Notifications | `ui/views/notifications.py`, spec `05-ui-ux/09` |
+
+Threading bridge notes and the pyarrow×QThread env caveat are in `RECONCILIATIONS.md` #15. UI is
+smoke-tested with pytest-qt (offscreen) and omitted from the ≥98% core gate.
+
+## Next: Phase 5 — Hardening & Delivery (Modules 34–39)
+
+Performance optimizer (34), accessibility (35), installer (36), auto-update (37), licensing (38),
+documentation generator (39). Then Phase 6 — Final Integration (Module 40): `main.py` composition
+root wiring services→presenters→UI (and validating real on-thread parsing on desktop platforms),
+the full `layers` import-linter contract, end-to-end tests, and packaging.
 
 ---
 

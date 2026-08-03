@@ -1,17 +1,27 @@
-"""``MainWindow``: the top-level shell (menus, central view stack, status bar).
+"""``MainWindow``: the top-level shell (menus, navigable view stack, status bar, palette).
 
-Hosts the screens in a ``QStackedWidget`` and owns the menu/status chrome. Module 21 lands the
-shell + the dashboard; later modules add screens to the stack and wire their presenters. The
-window holds no business logic — it routes user intent to presenters/services.
+Hosts the Phase 4 screens in a ``QStackedWidget`` with a View menu, a command registry driving a
+Ctrl+Shift+P palette, a shortcut manager, and a notification surface. The window holds no business
+logic — presenters/services are wired by the composition root (Module 40). Screens are created
+here so the shell is navigable during development.
 """
 
 from __future__ import annotations
 
+from functools import partial
+
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QMainWindow, QStackedWidget, QWidget
 
 from importdoctor.constants import APP_NAME
+from importdoctor.ui.app.command_router import CommandRegistry
+from importdoctor.ui.app.shortcuts import Command, ShortcutManager
 from importdoctor.ui.views.dashboard_view import DashboardView
+from importdoctor.ui.views.duplicate_review_view import DuplicateReviewView
+from importdoctor.ui.views.rule_manager_view import RuleManagerView
+from importdoctor.ui.views.validation_view import ValidationView
+from importdoctor.ui.workers.task_manager import TaskManager
 
 
 class MainWindow(QMainWindow):
@@ -22,14 +32,32 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(APP_NAME)
         self.resize(1100, 720)
 
+        self._tasks = TaskManager(self)
+        self._commands = CommandRegistry(self)
+        self._shortcuts = ShortcutManager(self)
+
         self._stack = QStackedWidget(self)
         self.setCentralWidget(self._stack)
 
+        # The navigable screens (thin shells; presenters wired at composition).
         self._dashboard = DashboardView(self)
-        self._stack.addWidget(self._dashboard)
+        self._validation = ValidationView(self)
+        self._duplicates = DuplicateReviewView(self)
+        self._rules = RuleManagerView(self)
+        self._screens: dict[str, QWidget] = {
+            "dashboard": self._dashboard,
+            "validation": self._validation,
+            "duplicates": self._duplicates,
+            "rules": self._rules,
+        }
+        for widget in self._screens.values():
+            self._stack.addWidget(widget)
 
         self._build_menus()
+        self._register_commands()
         self.statusBar().showMessage("Ready")
+
+    # --- accessors ---------------------------------------------------------------------------
 
     @property
     def dashboard(self) -> DashboardView:
@@ -39,24 +67,75 @@ class MainWindow(QMainWindow):
     def stack(self) -> QStackedWidget:
         return self._stack
 
+    @property
+    def commands(self) -> CommandRegistry:
+        return self._commands
+
+    @property
+    def tasks(self) -> TaskManager:
+        return self._tasks
+
+    def show_screen(self, name: str) -> None:
+        """Switch the central stack to the named screen."""
+        widget = self._screens.get(name)
+        if widget is not None:
+            self._stack.setCurrentWidget(widget)
+
     def show_dashboard(self) -> None:
-        """Switch the central stack to the dashboard."""
-        self._stack.setCurrentWidget(self._dashboard)
+        """Switch to the dashboard."""
+        self.show_screen("dashboard")
+
+    # --- setup -------------------------------------------------------------------------------
 
     def _build_menus(self) -> None:
         file_menu = self.menuBar().addMenu("&File")
-
         open_action = QAction("&Open…", self)
         open_action.setShortcut("Ctrl+O")
         open_action.triggered.connect(self._dashboard.openFileRequested)
         file_menu.addAction(open_action)
-
         import_action = QAction("&Import data…", self)
         import_action.triggered.connect(self._dashboard.importRequested)
         file_menu.addAction(import_action)
-
         file_menu.addSeparator()
         quit_action = QAction("&Quit", self)
         quit_action.setShortcut("Ctrl+Q")
         quit_action.triggered.connect(self.close)
         file_menu.addAction(quit_action)
+
+        view_menu = self.menuBar().addMenu("&View")
+        for name, label in (
+            ("dashboard", "&Dashboard"),
+            ("validation", "&Validation"),
+            ("duplicates", "D&uplicates"),
+            ("rules", "&Rules"),
+        ):
+            action = QAction(label, self)
+            action.triggered.connect(lambda _=False, n=name: self.show_screen(n))
+            view_menu.addAction(action)
+
+    def _register_commands(self) -> None:
+        for name, label in (
+            ("dashboard", "Go to Dashboard"),
+            ("validation", "Go to Validation"),
+            ("duplicates", "Go to Duplicates"),
+            ("rules", "Go to Rules"),
+        ):
+            self._commands.register(
+                Command(f"view.{name}", label, "", partial(self.show_screen, name))
+            )
+        self._shortcuts.register(
+            Command("palette.open", "Command Palette", "Ctrl+Shift+P", self._open_palette)
+        )
+
+    def _open_palette(self) -> None:
+        from importdoctor.ui.views.command_palette import CommandPalette
+
+        palette = CommandPalette(self._commands, self)
+        palette.setWindowFlags(Qt.WindowType.Popup)
+        palette.commandChosen.connect(palette.close)
+        palette.show()
+
+    def closeEvent(self, event: object) -> None:
+        """Stop background tasks cleanly on close."""
+        self._tasks.shutdown()
+        super().closeEvent(event)  # type: ignore[arg-type]
