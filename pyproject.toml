@@ -22,7 +22,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["mypy", "ruff", "import-linter", "pytest", "pytest-cov"]
+dev = ["mypy", "ruff", "import-linter", "pytest", "pytest-cov", "pytest-qt"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/importdoctor"]
@@ -48,6 +48,9 @@ select = ["E", "F", "I", "UP", "B", "S", "ANN", "RUF"]
 addopts = "--strict-markers --strict-config -ra"
 testpaths = ["tests"]
 pythonpath = ["src", "."]
+markers = [
+    "ui: PySide6/pytest-qt tests (offscreen); excluded from the ≥98% core coverage gate",
+]
 
 [tool.coverage.run]
 branch = true
