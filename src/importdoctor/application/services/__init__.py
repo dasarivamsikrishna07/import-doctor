@@ -12,6 +12,7 @@ from importdoctor.application.services.export_service import ExportService
 from importdoctor.application.services.fix_service import FixPreview, FixService
 from importdoctor.application.services.health_service import HealthService
 from importdoctor.application.services.import_service import ImportService
+from importdoctor.application.services.license_service import LicenseService
 from importdoctor.application.services.recovery_service import (
     RecoveryService,
     RecoveryStatus,
@@ -30,6 +31,7 @@ __all__ = [
     "FixService",
     "HealthService",
     "ImportService",
+    "LicenseService",
     "MergeCandidate",
     "RecoveryService",
     "RecoveryStatus",

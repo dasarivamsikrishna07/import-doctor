@@ -46,6 +46,12 @@ from importdoctor.domain.models.issue import (
     LocationScope,
     Severity,
 )
+from importdoctor.domain.models.license import (
+    FREE_LICENSE,
+    Edition,
+    License,
+    LicenseType,
+)
 from importdoctor.domain.models.parsing import ParseResult, ParseStats, SniffResult
 from importdoctor.domain.models.recovery import (
     RECOVERY_FORMAT_VERSION,
@@ -68,8 +74,10 @@ from importdoctor.domain.models.session import (
     SourceRef,
     ViewState,
 )
+from importdoctor.domain.models.update import UpdateArtifact, UpdateInfo
 
 __all__ = [
+    "FREE_LICENSE",
     "RECOVERY_FORMAT_VERSION",
     "SESSION_FORMAT_VERSION",
     "BadRowPolicy",
@@ -89,6 +97,7 @@ __all__ = [
     "DimensionWeights",
     "DuplicateGroup",
     "DuplicateMember",
+    "Edition",
     "ExportOptions",
     "ExportResult",
     "ExportStats",
@@ -104,6 +113,8 @@ __all__ = [
     "JournalReadResult",
     "JournalRecord",
     "JsonShape",
+    "License",
+    "LicenseType",
     "Location",
     "LocationScope",
     "MatchKind",
@@ -121,6 +132,8 @@ __all__ = [
     "Severity",
     "SniffResult",
     "SourceRef",
+    "UpdateArtifact",
+    "UpdateInfo",
     "ViewState",
     "XmlFieldMapping",
     "XmlTargetKind",

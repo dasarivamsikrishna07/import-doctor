@@ -9,16 +9,16 @@
 
 ## TL;DR
 
-- **33 of 40 planned modules implemented.** Engine feature-complete; persistence, plugins, config,
-  logging, theming done; **the full PySide6 desktop UI (dashboard → validation → issue explorer →
-  duplicate/rule managers → diff → export/preferences dialogs → shortcuts, command palette, task
-  center, notifications) now landed** on the worker/TaskManager threading bridge.
-- **Quality:** **635 tests, 99% core coverage** (UI excluded per policy, smoke-tested via
-  pytest-qt offscreen). All gates green (ruff, ruff-format, mypy --strict, import-linter
-  [5 contracts], pytest).
-- **Next up:** Phase 5 — Hardening & Delivery (Modules 34–39) → Phase 6 — Final Integration
-  (Module 40: `main.py` composition root wiring services→presenters→UI, full `layers` contract,
-  end-to-end tests, packaging).
+- **ALL 40 planned modules implemented.** Engine, persistence, plugins, config, logging, theming,
+  the full PySide6 desktop UI, hardening & delivery (perf tuner, accessibility, installer tooling,
+  signed auto-update, offline licensing, doc generator), and the `main.py` composition root are done.
+- **Quality:** **687 tests, 99% core coverage** (UI + `main.py` excluded per policy; UI smoke-tested
+  via pytest-qt offscreen). All gates green (ruff, ruff-format, mypy --strict, import-linter
+  [**6 contracts** incl. the full `layers` contract], pytest). End-to-end open→validate→export test
+  passes through the wired composition root.
+- **Release-time follow-ups (not code):** production code-signing certs, the update endpoint URL,
+  and the license signing key are supplied at release (delivery decision #6); validate real
+  on-Qt-thread parsing on target desktop platforms (RECONCILIATIONS #15).
 - **GitHub:** private repo `dasarivamsikrishna07/import-doctor` (branch `main`).
 
 ---
@@ -143,12 +143,21 @@ scoping decisions (Qt-free config/theme, native benchmark harness, SDK subpackag
 Threading bridge notes and the pyarrow×QThread env caveat are in `RECONCILIATIONS.md` #15. UI is
 smoke-tested with pytest-qt (offscreen) and omitted from the ≥98% core gate.
 
-## Next: Phase 5 — Hardening & Delivery (Modules 34–39)
+## Phase 5 — Hardening & Delivery (Modules 34–39) — ✅ DONE / Phase 6 — Final Integration (40) — ✅ DONE
 
-Performance optimizer (34), accessibility (35), installer (36), auto-update (37), licensing (38),
-documentation generator (39). Then Phase 6 — Final Integration (Module 40): `main.py` composition
-root wiring services→presenters→UI (and validating real on-thread parsing on desktop platforms),
-the full `layers` import-linter contract, end-to-end tests, and packaging.
+| # | Module | Key locations |
+|---|--------|---------------|
+| 34 | Performance Optimizer | `application/performance/tuning.py`, spec `07-quality/05` |
+| 35 | Accessibility | `ui/a11y.py` (+ accessible names in views) |
+| 36 | Installer | `packaging/` (PyInstaller spec + per-OS build scripts + README) |
+| 37 | Auto-Update | `infrastructure/{crypto,update}/`, `domain/models/update.py` |
+| 38 | Licensing | `infrastructure/licensing/`, `domain/models/license.py`, `application/services/license_service.py` |
+| 39 | Documentation Generator | `application/reporting/doc_generator.py`, spec `07-quality/06` |
+| 40 | Final Integration | `src/importdoctor/main.py` (+ `__main__.py`), full `layers` import-linter contract, e2e `tests/test_main.py` |
+
+**The project is feature-complete against the 40-module roadmap.** Remaining work is release
+engineering (supply production secrets, run per-OS packaging + notarization, validate on-thread
+parsing on real desktops) — see the TL;DR follow-ups and `RECONCILIATIONS.md` #6/#15/#16.
 
 ---
 

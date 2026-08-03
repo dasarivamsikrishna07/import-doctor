@@ -47,6 +47,8 @@ class DashboardView(QWidget):
 
         self._open_button = QPushButton("Open file…", self)
         self._import_button = QPushButton("Import data…", self)
+        self._open_button.setAccessibleName("Open file")
+        self._import_button.setAccessibleName("Import data")
         self._open_button.clicked.connect(self.openFileRequested)
         self._import_button.clicked.connect(self.importRequested)
         actions = QHBoxLayout()

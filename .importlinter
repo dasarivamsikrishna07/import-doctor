@@ -61,3 +61,14 @@ source_modules =
     importdoctor.ui
 forbidden_modules =
     importdoctor.infrastructure
+
+[importlinter:contract:layers]
+name = Hexagonal layers (ui -> application -> domain)
+type = layers
+layers =
+    importdoctor.ui
+    importdoctor.application
+    importdoctor.domain
+ignore_imports =
+    importdoctor.main -> importdoctor.ui.app.application
+    importdoctor.main -> importdoctor.ui.app.main_window

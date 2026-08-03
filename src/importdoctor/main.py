@@ -1,0 +1,135 @@
+"""Composition root (Module 40): build every adapter/service and launch the app.
+
+This is the ONLY place concrete infrastructure is wired to services and the UI (manual
+constructor injection, no DI framework). Split into small, testable ``build_*`` functions plus a
+thin :func:`run` that launches Qt — so the wiring can be unit-tested headlessly without starting
+the GUI. See ``docs/02-architecture/04-dependency-injection.md``.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from importdoctor.application.config.migrations import migrate
+from importdoctor.application.config.settings import Settings
+from importdoctor.application.services.import_service import ImportService
+from importdoctor.application.services.license_service import LicenseService
+from importdoctor.application.services.recovery_service import RecoveryService
+from importdoctor.application.services.session_service import SessionService
+from importdoctor.application.services.validation_service import ValidationService
+from importdoctor.constants import APP_NAME
+from importdoctor.infrastructure.dataset.arrow_dataset import ArrowDatasetFactory
+from importdoctor.infrastructure.logging.file_logger import RotatingFileLogger, build_file_logger
+from importdoctor.infrastructure.persistence.app_lock import AppLock
+from importdoctor.infrastructure.persistence.config_store import FileConfigStore
+from importdoctor.infrastructure.persistence.journal import NdjsonJournal
+from importdoctor.infrastructure.persistence.session_store import (
+    FileSessionStore,
+    compute_sha256,
+)
+from importdoctor.infrastructure.registry import (
+    PluginLoader,
+    build_default_registry,
+    discover_installed,
+)
+
+
+@dataclass
+class Services:
+    """The wired application services + shared adapters (the app's object graph)."""
+
+    config: FileConfigStore
+    settings: Settings
+    logger: RotatingFileLogger
+    registry: object
+    dataset_factory: ArrowDatasetFactory
+    imports: ImportService
+    validation: ValidationService
+    sessions: SessionService
+    recovery: RecoveryService
+    licenses: LicenseService
+    plugin_records: tuple[object, ...]
+
+
+def build_services(*, data_dir: str | Path, log_dir: str | Path) -> Services:
+    """Construct the full service graph rooted at ``data_dir`` / ``log_dir`` (no Qt)."""
+    data = Path(data_dir)
+    data.mkdir(parents=True, exist_ok=True)
+
+    config = FileConfigStore(data / "config.json")
+    migrate(config)
+    settings = Settings(config)
+    logger = build_file_logger(log_dir, settings.log_level.upper(), redact_paths=True)
+
+    registry = build_default_registry()
+    candidates, invalid = discover_installed()
+    loader = PluginLoader(disabled_ids=settings.disabled_plugins, logger=logger)
+    active = loader.load(candidates, registry)
+    plugin_records = (*active, *invalid)
+
+    dataset_factory = ArrowDatasetFactory()
+    imports = ImportService(registry, dataset_factory)
+    validation = ValidationService(registry)
+
+    store = FileSessionStore(data)
+    sessions = SessionService(store, imports, source_hasher=compute_sha256)
+    recovery = RecoveryService(
+        AppLock(data / "app.lock"), NdjsonJournal(data / "journal.ndjson"), store, sessions
+    )
+
+    licenses = LicenseService()  # Free until a signed license (public key is a release secret)
+
+    logger.info("app.services_built", plugins=len(active), plugin_errors=len(invalid))
+    return Services(
+        config=config,
+        settings=settings,
+        logger=logger,
+        registry=registry,
+        dataset_factory=dataset_factory,
+        imports=imports,
+        validation=validation,
+        sessions=sessions,
+        recovery=recovery,
+        licenses=licenses,
+        plugin_records=plugin_records,
+    )
+
+
+def default_data_dir() -> Path:
+    """OS user-data directory for Import Doctor (recovery/sessions/config)."""
+    base = os.environ.get("XDG_DATA_HOME") or os.path.join(Path.home(), ".local", "share")
+    return Path(base) / APP_NAME.replace(" ", "")
+
+
+def default_log_dir() -> Path:
+    """OS user log directory for Import Doctor."""
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(Path.home(), ".local", "state")
+    return Path(base) / APP_NAME.replace(" ", "") / "logs"
+
+
+def run(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - launches the GUI
+    """Build the app and run the Qt event loop; returns the process exit code."""
+    services = build_services(data_dir=default_data_dir(), log_dir=default_log_dir())
+
+    # Imported lazily so headless builders/tests never import Qt.
+    from importdoctor.ui.app.application import ImportDoctorApp
+    from importdoctor.ui.app.main_window import MainWindow
+
+    app = ImportDoctorApp(argv, services.settings)
+    window = MainWindow()
+    window.dashboard.set_recent(list(services.sessions.recent()))
+
+    recovery_status = services.recovery.poll()
+    if recovery_status.recoverable:
+        services.logger.info(
+            "recovery.available", transactions=recovery_status.recovered_transactions
+        )
+
+    window.show()
+    try:
+        return app.exec()
+    finally:
+        services.logger.close()
