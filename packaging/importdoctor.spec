@@ -8,7 +8,7 @@
 
 # ruff: noqa
 # type: ignore
-from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 block_cipher = None
 
@@ -17,36 +17,22 @@ block_cipher = None
 datas = collect_data_files("importdoctor")
 binaries = []
 
-# The rule registry loads built-in rules/fixers via importlib.import_module (dynamic), and the UI
-# is imported lazily — PyInstaller's static analysis misses both. Collect ALL importdoctor
-# submodules so nothing is left out of the bundle.
-appmods = collect_submodules("importdoctor")
-
-# PySide6/pandas/lxml/openpyxl have PyInstaller hooks that collect their Qt runtime / C libs
-# selectively. We only name the modules explicitly so the hooks activate — the app imports Qt
-# LAZILY (inside run()), which PyInstaller's static analysis would otherwise miss. Naming
-# PySide6.QtWidgets pulls in the Qt runtime + shiboken6 via the hook.
+# hiddenimports:
+#  - collect_submodules("importdoctor"): the rule registry loads built-in rules/fixers via
+#    importlib.import_module (dynamic) and the UI is imported lazily, both invisible to static
+#    analysis, so we pull in every app submodule.
+#  - PySide6.Qt* + shiboken6: named explicitly so the official PySide6 hook activates despite Qt
+#    being imported lazily inside run(); the hook then collects the Qt runtime + shiboken6.
+# pyarrow / pandas / lxml / ijson / openpyxl / cryptography are handled entirely by their own
+# PyInstaller hooks (bundled with pyinstaller-hooks-contrib) — no manual collection needed, which
+# keeps the bundle lean and avoids dragging in their test suites.
 hiddenimports = [
-    *appmods,
+    *collect_submodules("importdoctor"),
     "PySide6.QtCore",
     "PySide6.QtGui",
     "PySide6.QtWidgets",
     "shiboken6",
-    "lxml.etree",
-    "lxml._elementpath",
-    "openpyxl",
-    "charset_normalizer",
-    "cryptography",
 ]
-
-# pyarrow / ijson need their compiled extensions (pyarrow.lib, the ijson yajl2 C backend); their
-# hooks are unreliable, so collect_all grabs the .so/.lib + submodules. These are the only heavy
-# collect_all calls — collecting all of PySide6/pandas is what made the earlier build crawl.
-for _pkg in ("pyarrow", "ijson"):
-    _d, _b, _h = collect_all(_pkg)
-    datas += _d
-    binaries += _b
-    hiddenimports += _h
 
 a = Analysis(
     ["../src/importdoctor/__main__.py"],
@@ -56,8 +42,7 @@ a = Analysis(
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],
-    # Trim weight: GUI toolkits we don't use, and the test suites collect_all pulled in.
-    excludes=["tkinter", "matplotlib", "pytest", "pyarrow.tests", "pandas.tests"],
+    excludes=["tkinter", "matplotlib", "pytest"],
     cipher=block_cipher,
     noarchive=False,
 )
