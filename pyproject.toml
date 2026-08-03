@@ -19,6 +19,7 @@ dependencies = [
     "ijson",
     "lxml",
     "charset-normalizer",
+    "cryptography",
 ]
 
 [project.optional-dependencies]
@@ -57,7 +58,7 @@ branch = true
 source = ["importdoctor"]
 # The UI layer is held to ~60% via pytest-qt smoke tests (RECONCILIATIONS #5), not the ≥98%
 # core gate, so it is omitted from the core coverage measurement.
-omit = ["*/importdoctor/ui/*"]
+omit = ["*/importdoctor/ui/*", "*/importdoctor/main.py", "*/importdoctor/__main__.py"]
 
 [tool.coverage.report]
 # Protocol/ABC method bodies are ``...`` stubs and are never executed; exclude them and

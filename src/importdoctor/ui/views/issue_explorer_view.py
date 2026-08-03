@@ -58,6 +58,8 @@ class IssueExplorerView(QWidget):
 
         self._table = QTableView(self)
         self._table.setModel(self._proxy)
+        self._table.setAccessibleName("Validation issues")
+        self._search.setAccessibleName("Search issues")
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self._table.setSortingEnabled(True)
