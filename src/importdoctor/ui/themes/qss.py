@@ -9,12 +9,13 @@ rather than producing a broken stylesheet at runtime. See
 from __future__ import annotations
 
 import re
-from pathlib import Path
+from importlib.resources import files
 
 from importdoctor.ui.themes.tokens import Theme, ThemeTokens, tokens_for
 
 _PLACEHOLDER = re.compile(r"\{([a-z0-9_.]+)\}")
-_BASE_QSS = Path(__file__).resolve().parents[4] / "resources" / "themes" / "base.qss"
+_BASE_QSS_PACKAGE = "importdoctor.ui.themes"
+_BASE_QSS_NAME = "base.qss"
 
 
 def render_qss(template: str, tokens: ThemeTokens) -> str:
@@ -36,8 +37,12 @@ def render_qss(template: str, tokens: ThemeTokens) -> str:
 
 
 def load_base_template() -> str:
-    """Read the base QSS template shipped under ``resources/themes/base.qss``."""
-    return _BASE_QSS.read_text(encoding="utf-8")
+    """Read the base QSS template packaged as ``importdoctor.ui.themes/base.qss``.
+
+    Loaded via ``importlib.resources`` so it resolves identically from a source checkout, an
+    installed wheel, and a PyInstaller/frozen bundle (no ``__file__``-relative paths).
+    """
+    return files(_BASE_QSS_PACKAGE).joinpath(_BASE_QSS_NAME).read_text(encoding="utf-8")
 
 
 def build_stylesheet(selected: Theme, *, system_is_dark: bool = False) -> str:
