@@ -1,0 +1,27 @@
+/* Import Doctor base QSS template.
+   Placeholders in group.key form are resolved at theme-load time from the active ThemeTokens
+   (see src/importdoctor/ui/themes/qss.py). No hard-coded colors or sizes live here. */
+
+QWidget {
+    background-color: {color.bg.surface};
+    color: {color.text.primary};
+    font-size: {font.body}px;
+}
+
+QFrame#Surface {
+    background-color: {color.bg.subtle};
+    border: 1px solid {color.border.subtle};
+    border-radius: {radius.md}px;
+    padding: {spacing.md}px;
+}
+
+QPushButton {
+    background-color: {color.accent.default};
+    color: {color.bg.surface};
+    border-radius: {radius.sm}px;
+    padding: {spacing.sm}px {spacing.md}px;
+}
+
+QLabel#SeverityError { color: {color.severity.error.fg}; }
+QLabel#SeverityWarning { color: {color.severity.warning.fg}; }
+QLabel#SeverityInfo { color: {color.severity.info.fg}; }

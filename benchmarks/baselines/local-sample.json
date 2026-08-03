@@ -1,0 +1,6 @@
+{
+  "_comment": "Illustrative sample baseline (not a real per-OS baseline). Real baselines are captured on the reference runner and updated via a reviewed PR. See docs/07-quality/04-benchmark-framework.md.",
+  "parse_csv": {"median_s": 0.05, "p95_s": 0.06, "peak_bytes": 5000000, "repeats": 3},
+  "validate_csv": {"median_s": 0.10, "p95_s": 0.12, "peak_bytes": 8000000, "repeats": 3},
+  "export_csv": {"median_s": 0.04, "p95_s": 0.05, "peak_bytes": 4000000, "repeats": 3}
+}

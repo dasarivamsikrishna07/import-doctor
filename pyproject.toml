@@ -41,15 +41,20 @@ select = ["E", "F", "I", "UP", "B", "S", "ANN", "RUF"]
 # openpyxl/lxml are untyped C libraries; their objects are an Any boundary in these adapters.
 "src/importdoctor/infrastructure/parsers/xlsx_parser.py" = ["ANN401"]
 "src/importdoctor/infrastructure/parsers/xml_parser.py" = ["ANN401"]
+# Benchmarks are dev tooling: asserts are determinism guards; RNG is for data shape, not crypto.
+"benchmarks/**" = ["S101", "S311"]
 
 [tool.pytest.ini_options]
 addopts = "--strict-markers --strict-config -ra"
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 
 [tool.coverage.run]
 branch = true
 source = ["importdoctor"]
+# The UI layer is held to ~60% via pytest-qt smoke tests (RECONCILIATIONS #5), not the ≥98%
+# core gate, so it is omitted from the core coverage measurement.
+omit = ["*/importdoctor/ui/*"]
 
 [tool.coverage.report]
 # Protocol/ABC method bodies are ``...`` stubs and are never executed; exclude them and

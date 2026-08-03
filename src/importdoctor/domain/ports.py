@@ -26,6 +26,7 @@ from importdoctor.domain.models.fix import Changeset
 from importdoctor.domain.models.health import Dimension
 from importdoctor.domain.models.issue import Issue
 from importdoctor.domain.models.parsing import ParseResult, SniffResult
+from importdoctor.domain.models.recovery import JournalReadResult, JournalRecord
 from importdoctor.domain.models.schema import HeaderMapping, InferenceOptions, Schema
 from importdoctor.domain.models.session import ParseOptions, Session, SourceRef
 
@@ -45,10 +46,13 @@ __all__ = [
     "ExportResult",
     "Exporter",
     "Fixer",
+    "LockAcquisition",
     "Logger",
     "Parser",
     "PluginInfo",
+    "ProcessLock",
     "ProgressFn",
+    "RecoveryJournal",
     "Rule",
     "RuleMetadata",
     "RuleRegistry",
@@ -364,6 +368,70 @@ class SessionStore(Protocol):
         ...
 
     def list_recent(self) -> tuple[SourceRef, ...]: ...
+
+
+@runtime_checkable
+class RecoveryJournal(Protocol):
+    """Append-only write-ahead log of committed fix transactions (crash recovery).
+
+    Records are appended with per-line integrity and ``fsync`` (the durability point). On read,
+    a torn or corrupt trailing line is dropped and reported via
+    :attr:`~importdoctor.domain.models.recovery.JournalReadResult.partial`. See
+    ``docs/02-architecture/08-crash-recovery.md`` §4/§6.
+    """
+
+    def append(self, record: JournalRecord) -> None:
+        """Append one transaction record and flush it durably (append + fsync)."""
+        ...
+
+    def read_valid(self) -> JournalReadResult:
+        """Read all valid records in ``seq`` order, dropping a torn/corrupt trailing line."""
+        ...
+
+    def compact(self, keep_after_seq: int) -> None:
+        """Rewrite the log keeping only records with ``seq > keep_after_seq`` (atomic)."""
+        ...
+
+    def exists(self) -> bool:
+        """True if a journal file is present."""
+        ...
+
+    def clear(self) -> None:
+        """Remove the journal (after a clean save/close or a completed/declined restore)."""
+        ...
+
+
+@runtime_checkable
+class ProcessLock(Protocol):
+    """Single-instance lock + abnormal-exit detector (``recovery/app.lock``).
+
+    Records this process's pid and start time under an OS advisory lock. A lock left behind by
+    a dead process is *stale* and is reclaimed on acquire — a stale reclaim is the crash signal.
+    See ``docs/02-architecture/08-crash-recovery.md`` §7.
+    """
+
+    def acquire(self) -> LockAcquisition:
+        """Attempt to take the lock, reporting whether a stale (crashed) lock was reclaimed."""
+        ...
+
+    def release(self) -> None:
+        """Release and remove the lock (clean-exit path); idempotent."""
+        ...
+
+
+@dataclass(frozen=True)
+class LockAcquisition:
+    """Outcome of :meth:`ProcessLock.acquire`.
+
+    Attributes:
+        acquired: True if this process now holds the lock.
+        another_instance: True if a *live* process already holds it (single-instance case).
+        stale_reclaimed: True if a lock left by a dead process was reclaimed (crash signal).
+    """
+
+    acquired: bool
+    another_instance: bool
+    stale_reclaimed: bool
 
 
 @runtime_checkable
