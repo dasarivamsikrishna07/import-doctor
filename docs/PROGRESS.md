@@ -1,6 +1,6 @@
 # Import Doctor — Progress & Session Handoff
 
-**Last updated:** 2026-06-28
+**Last updated:** 2026-08-03
 **Purpose:** A single place to resume work in a new session. Pairs with
 [`RECONCILIATIONS.md`](RECONCILIATIONS.md) (decision log) and
 [`06-development/01-folder-structure.md`](06-development/01-folder-structure.md) (live status table).
@@ -9,11 +9,13 @@
 
 ## TL;DR
 
-- **12 of 40 planned modules implemented.** Engine is feature-complete for
-  import → validate → fix → dedupe → health → export across 4 formats.
-- **Quality:** ~90 source files, **342 tests, 98% coverage** (non-UI). All gates green.
-- **Next up:** Phase 4 (persistence, plugins, config/logging, theming) → Phase 5 (UI) →
-  Phase 6 (delivery & integration).
+- **20 of 40 planned modules implemented.** Engine feature-complete (import → validate → fix →
+  dedupe → health → export across 4 formats); persistence (sessions + crash recovery), the plugin
+  system (SDK + loader), config, logging, and the Qt-free theme foundation now landed.
+- **Quality:** **566 tests, 99% coverage** (non-UI). All gates green (ruff, ruff-format,
+  mypy --strict, import-linter [5 contracts], pytest).
+- **Next up:** Phase 4 — Desktop UI (Modules 21–33, PySide6) → Phase 5/6 (hardening, delivery,
+  final integration).
 - **GitHub:** private repo `dasarivamsikrishna07/import-doctor` (branch `main`).
 
 ---
@@ -99,21 +101,30 @@ quick checkpoint (per the approved plan, decision 3).
 
 ---
 
-## Next: Phase 4 — Persistence, Plugins & Cross-cutting (Modules 13–20)
+## Phase 3 — Persistence, Plugins & Cross-cutting (Modules 13–20) — ✅ DONE
 
-| # | Module | Governing doc | Notes |
-|---|--------|---------------|-------|
-| 13 | Session Manager | `02-architecture/09-session-management.md` | `SessionStore` port + `Session` model exist |
-| 14 | Crash Recovery | `02-architecture/08-crash-recovery.md` | write-ahead NDJSON journal, atomic writes |
-| 15 | Benchmark Framework | `07-quality/02-performance-and-benchmarks.md` | thin spec → write short spec first |
-| 16 | Plugin SDK | `04-plugins/02-plugin-sdk.md` | new `src/importdoctor_sdk/` distribution |
-| 17 | Plugin Loader | `04-plugins/01,03` | entry-points discovery, isolation, permissions |
-| 18 | Configuration | `02-architecture/10-configuration.md` | `QSettingsConfigStore` (QtCore allowed in infra) |
-| 19 | Logging | `02-architecture/07-error-handling-and-logging.md` | rotating file logger, no telemetry |
-| 20 | Theme System | `05-ui-ux/02-design-system-and-theming.md` | begins the UI layer; add `ui` import-linter contracts |
+| # | Module | Key locations |
+|---|--------|---------------|
+| 13 | Session Manager | `infrastructure/persistence/session_store.py`, `application/services/session_service.py`, `domain/models/session.py` (to_dict/from_dict) |
+| 14 | Crash Recovery | `infrastructure/persistence/{journal,app_lock}.py`, `application/services/recovery_service.py`, `domain/models/recovery.py`, ports `RecoveryJournal`/`ProcessLock` |
+| 15 | Benchmark Framework | `benchmarks/` (harness, generators, bench_*, run.py), spec `07-quality/04-benchmark-framework.md` |
+| 16 | Plugin SDK | `src/importdoctor/sdk/` (version, manifest, permissions, params, base, testing, façade + `py.typed`) |
+| 17 | Plugin Loader | `infrastructure/registry/plugin_loader.py` (discover/validate/compat/permission-gate/register, isolation) |
+| 18 | Configuration | `infrastructure/persistence/config_store.py` (JSON `FileConfigStore`), `application/config/` (Settings/DEFAULTS/migrate) |
+| 19 | Logging | `infrastructure/logging/file_logger.py` (rotating, context, redaction, crash reports; no network) |
+| 20 | Theme System | `ui/themes/{tokens,qss}.py`, `resources/themes/base.qss` (Qt-free foundation; Qt `ThemeManager` deferred) |
 
-**On entering Phase 4:** add the `ui` package import-linter contracts when `ui/` lands, and
-the full `layers` contract in the final integration module (40).
+Import-linter now enforces **5 contracts** (domain-purity, application-isolation,
+infrastructure-isolation, sdk-isolation, ui-isolation). See `RECONCILIATIONS.md` #12–#14 for the
+scoping decisions (Qt-free config/theme, native benchmark harness, SDK subpackage).
+
+## Next: Phase 4 — Desktop UI (Modules 21–33, PySide6)
+
+Requires adding PySide6 as a build dependency. Introduce `ui/workers/` + the Qt `TaskManager`
+bridge with the first async screen; all screens are thin shells over the Phase 1–3 services.
+Add the Qt `ThemeManager(QObject)` + live `QApplication` styling (Module 20 follow-up). UI is
+held to ~60% via pytest-qt and is omitted from the ≥98% core coverage gate. The full `layers`
+import-linter contract lands in the final integration module (40).
 
 ---
 

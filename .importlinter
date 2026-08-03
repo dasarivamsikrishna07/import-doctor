@@ -37,3 +37,27 @@ source_modules =
     importdoctor.infrastructure
 forbidden_modules =
     importdoctor.application
+
+[importlinter:contract:sdk-isolation]
+name = SDK is a domain-only facade (no application, infra, or Qt)
+type = forbidden
+source_modules =
+    importdoctor.sdk
+forbidden_modules =
+    importdoctor.application
+    importdoctor.infrastructure
+    PySide6
+    pandas
+    pyarrow
+    openpyxl
+    xlrd
+    ijson
+    lxml
+
+[importlinter:contract:ui-isolation]
+name = UI depends only on application/domain (never infrastructure)
+type = forbidden
+source_modules =
+    importdoctor.ui
+forbidden_modules =
+    importdoctor.infrastructure

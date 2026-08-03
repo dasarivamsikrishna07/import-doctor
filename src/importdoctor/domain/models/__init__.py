@@ -47,6 +47,11 @@ from importdoctor.domain.models.issue import (
     Severity,
 )
 from importdoctor.domain.models.parsing import ParseResult, ParseStats, SniffResult
+from importdoctor.domain.models.recovery import (
+    RECOVERY_FORMAT_VERSION,
+    JournalReadResult,
+    JournalRecord,
+)
 from importdoctor.domain.models.rule_result import RuleResult
 from importdoctor.domain.models.schema import (
     ColumnSchema,
@@ -56,6 +61,7 @@ from importdoctor.domain.models.schema import (
     Schema,
 )
 from importdoctor.domain.models.session import (
+    SESSION_FORMAT_VERSION,
     BadRowPolicy,
     ParseOptions,
     Session,
@@ -64,6 +70,8 @@ from importdoctor.domain.models.session import (
 )
 
 __all__ = [
+    "RECOVERY_FORMAT_VERSION",
+    "SESSION_FORMAT_VERSION",
     "BadRowPolicy",
     "Band",
     "CellEdit",
@@ -93,6 +101,8 @@ __all__ = [
     "HealthSnapshot",
     "InferenceOptions",
     "Issue",
+    "JournalReadResult",
+    "JournalRecord",
     "JsonShape",
     "Location",
     "LocationScope",
