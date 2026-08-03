@@ -16,12 +16,19 @@ def test_main_window_hosts_dashboard(qtbot) -> None:
     assert window.stack.currentWidget() is window.dashboard
 
 
-def test_file_menu_open_triggers_dashboard_signal(qtbot) -> None:
+def test_file_menu_open_triggers_open_request(qtbot) -> None:
     window = MainWindow()
     qtbot.addWidget(window)
     open_action = next(a for a in window.findChildren(QAction) if a.text() == "&Open…")
-    with qtbot.waitSignal(window.dashboard.openFileRequested, timeout=1000):
+    with qtbot.waitSignal(window.openRequested, timeout=1000):
         open_action.trigger()
+
+
+def test_dashboard_open_forwards_to_window(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    with qtbot.waitSignal(window.openRequested, timeout=1000):
+        window.dashboard.openFileRequested.emit()
 
 
 def test_show_dashboard_switches_stack(qtbot) -> None:

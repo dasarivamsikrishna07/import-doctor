@@ -22,6 +22,9 @@ dependencies = [
     "cryptography",
 ]
 
+[project.scripts]
+importdoctor = "importdoctor.main:run"
+
 [project.optional-dependencies]
 dev = ["mypy", "ruff", "import-linter", "pytest", "pytest-cov", "pytest-qt"]
 
