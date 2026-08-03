@@ -1,0 +1,48 @@
+"""pytest-qt tests for the MainWindow shell and ImportDoctorApp theme bootstrap."""
+
+from __future__ import annotations
+
+from PySide6.QtGui import QAction
+
+from importdoctor.constants import APP_NAME
+from importdoctor.ui.app.main_window import MainWindow
+from importdoctor.ui.themes.tokens import Theme
+
+
+def test_main_window_hosts_dashboard(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    assert window.windowTitle() == APP_NAME
+    assert window.stack.currentWidget() is window.dashboard
+
+
+def test_file_menu_open_triggers_dashboard_signal(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    open_action = next(a for a in window.findChildren(QAction) if a.text() == "&Open…")
+    with qtbot.waitSignal(window.dashboard.openFileRequested, timeout=1000):
+        open_action.trigger()
+
+
+def test_show_dashboard_switches_stack(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show_dashboard()
+    assert window.stack.currentWidget() is window.dashboard
+
+
+def test_app_theme_manager_applies_stylesheet(qapp) -> None:
+    # qapp is our ImportDoctorApp (see conftest qapp_cls); theme bootstrap ran at construction.
+    assert qapp.theme_manager.resolved in (Theme.LIGHT, Theme.DARK, Theme.HIGH_CONTRAST)
+    assert qapp.styleSheet()  # a stylesheet was applied
+
+
+def test_theme_manager_switch_emits(qapp) -> None:
+    manager = qapp.theme_manager
+    received: list[str] = []
+    manager.themeChanged.connect(received.append)
+    resolved = manager.apply(Theme.DARK)
+    assert resolved is Theme.DARK
+    assert received and received[-1] == "dark"
+    # Restore a neutral selection so later tests aren't affected by global app state.
+    manager.apply(Theme.SYSTEM)

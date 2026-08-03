@@ -1,0 +1,86 @@
+"""``DashboardView``: landing screen — health cards, recent sources, quick actions.
+
+A thin shell over the Phase 1-3 services (Module 21). It renders state passed in by a presenter
+and translates user gestures into signals; it holds no business logic and calls no services
+directly. See ``docs/05-ui-ux/03-screens-and-layouts.md``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from importdoctor.domain.models.health import HealthScore
+from importdoctor.domain.models.session import SourceRef
+from importdoctor.ui.views.health_panel import HealthPanel
+
+_PATH_ROLE = Qt.ItemDataRole.UserRole
+
+
+class DashboardView(QWidget):
+    """The dashboard: quick actions, a recent-sources list, and the health panel."""
+
+    openFileRequested = Signal()
+    importRequested = Signal()
+    recentActivated = Signal(str)  # source path
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("Dashboard")
+        root = QHBoxLayout(self)
+
+        # Left column: title, quick actions, recent list.
+        left = QVBoxLayout()
+        title = QLabel("Import Doctor", self)
+        title.setObjectName("AppTitle")
+        left.addWidget(title)
+
+        self._open_button = QPushButton("Open file…", self)
+        self._import_button = QPushButton("Import data…", self)
+        self._open_button.clicked.connect(self.openFileRequested)
+        self._import_button.clicked.connect(self.importRequested)
+        actions = QHBoxLayout()
+        actions.addWidget(self._open_button)
+        actions.addWidget(self._import_button)
+        actions.addStretch(1)
+        left.addLayout(actions)
+
+        left.addWidget(QLabel("Recent", self))
+        self._recent = QListWidget(self)
+        self._recent.setObjectName("RecentList")
+        self._recent.itemActivated.connect(self._emit_recent)
+        left.addWidget(self._recent, 1)
+
+        # Right column: health panel.
+        self._health = HealthPanel(self)
+
+        root.addLayout(left, 2)
+        root.addWidget(self._health, 1)
+
+    def set_recent(self, sources: Sequence[SourceRef]) -> None:
+        """Populate the recent-sources list, most-recent first."""
+        self._recent.clear()
+        for ref in sources:
+            label = ref.display_name or ref.path
+            item = QListWidgetItem(label, self._recent)
+            item.setData(_PATH_ROLE, ref.path)
+            item.setToolTip(ref.path)
+
+    def set_health(self, score: HealthScore | None) -> None:
+        """Update the health panel."""
+        self._health.set_score(score)
+
+    def _emit_recent(self, item: QListWidgetItem) -> None:
+        path = item.data(_PATH_ROLE)
+        if isinstance(path, str):
+            self.recentActivated.emit(path)
