@@ -140,7 +140,13 @@ def default_log_dir() -> Path:
 
 
 def run(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - launches the GUI
-    """Build the app, wire the UI to the engine, and run the Qt event loop."""
+    """Build the app, wire the UI to the engine, and run the Qt event loop.
+
+    Pass ``--check`` (e.g. to smoke-test a packaged build) to construct and show the window, then
+    exit 0 immediately without entering the event loop.
+    """
+    args = list(argv) if argv is not None else []
+    self_check = "--check" in args
     services = build_services(data_dir=default_data_dir(), log_dir=default_log_dir())
     warm_up(services)  # initialize heavy C extensions on the main thread (safe worker parses)
 
@@ -176,6 +182,11 @@ def run(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - launche
         )
 
     window.show()
+    if self_check:
+        # Packaged-build smoke test: construction + theme + wiring all succeeded; exit cleanly.
+        window.close()
+        services.logger.close()
+        return 0
     try:
         return app.exec()
     finally:

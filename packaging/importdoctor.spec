@@ -8,20 +8,49 @@
 
 # ruff: noqa
 # type: ignore
+from PyInstaller.utils.hooks import collect_all, collect_data_files
+
 block_cipher = None
 
+# Package data (importdoctor/ui/themes/base.qss, py.typed): loaded via importlib.resources, so it
+# must be bundled to resolve inside the frozen app.
+datas = collect_data_files("importdoctor")
+binaries = []
+
+# PySide6/pandas/lxml/openpyxl have PyInstaller hooks that collect their Qt runtime / C libs
+# selectively. We only name the modules explicitly so the hooks activate — the app imports Qt
+# LAZILY (inside run()), which PyInstaller's static analysis would otherwise miss. Naming
+# PySide6.QtWidgets pulls in the Qt runtime + shiboken6 via the hook.
+hiddenimports = [
+    "PySide6.QtCore",
+    "PySide6.QtGui",
+    "PySide6.QtWidgets",
+    "shiboken6",
+    "lxml.etree",
+    "lxml._elementpath",
+    "openpyxl",
+    "charset_normalizer",
+    "cryptography",
+]
+
+# pyarrow / ijson need their compiled extensions (pyarrow.lib, the ijson yajl2 C backend); their
+# hooks are unreliable, so collect_all grabs the .so/.lib + submodules. These are the only heavy
+# collect_all calls — collecting all of PySide6/pandas is what made the earlier build crawl.
+for _pkg in ("pyarrow", "ijson"):
+    _d, _b, _h = collect_all(_pkg)
+    datas += _d
+    binaries += _b
+    hiddenimports += _h
 
 a = Analysis(
     ["../src/importdoctor/__main__.py"],
     pathex=["../src"],
-    binaries=[],
-    datas=[("../resources", "resources")],
-    hiddenimports=["importdoctor"],
+    binaries=binaries,
+    datas=datas,
+    hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],
     excludes=["tkinter", "matplotlib"],
-    win_no_prefer_redirects=False,
-    win_private_assemblies=False,
     cipher=block_cipher,
     noarchive=False,
 )
@@ -36,9 +65,8 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,
     console=False,
-    icon="../resources/icons/app.ico",
 )
 coll = COLLECT(
     exe,
@@ -46,7 +74,7 @@ coll = COLLECT(
     a.zipfiles,
     a.datas,
     strip=False,
-    upx=True,
+    upx=False,
     upx_exclude=[],
     name="ImportDoctor",
 )
