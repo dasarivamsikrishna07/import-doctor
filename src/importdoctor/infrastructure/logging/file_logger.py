@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import json
 import logging
+import ntpath
 import os
+import posixpath
 import tempfile
 from collections.abc import Mapping
 from logging.handlers import RotatingFileHandler
@@ -27,10 +29,20 @@ _CRASH_RETENTION: Final = 20
 
 
 def _redact(value: object, *, redact_paths: bool) -> object:
-    """Redact an absolute path's directory portion (keep the filename) when enabled."""
-    if redact_paths and isinstance(value, str) and os.path.isabs(value) and os.sep in value:
-        return f"...{os.sep}{os.path.basename(value)}"
-    return value
+    """Redact an absolute path's directory portion (keep the filename) when enabled.
+
+    Separator-agnostic on purpose: Qt hands back ``/``-separated paths even on Windows (e.g.
+    ``C:/Users/alice/data.csv`` from ``QFileDialog``), so keying off ``os.sep`` alone would leak
+    the full directory into the log on exactly the platform where it matters most.
+    """
+    if not redact_paths or not isinstance(value, str):
+        return value
+    if not (posixpath.isabs(value) or ntpath.isabs(value)):
+        return value
+    basename = value.replace("\\", "/").rsplit("/", 1)[-1]
+    if not basename:
+        return value
+    return f"...{os.sep}{basename}"
 
 
 class ContextFormatter(logging.Formatter):
