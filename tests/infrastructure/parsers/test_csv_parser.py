@@ -158,3 +158,72 @@ def test_sniff_does_not_read_the_whole_file(
     monkeypatch.setattr(Path, "read_bytes", _forbidden)
 
     assert CsvParser().sniff(str(path)).format_id == "csv"
+
+
+def _late_typed_column_file(path: Path) -> Path:
+    """A CSV whose second column is empty for pyarrow's whole first block, then isn't.
+
+    This is the shape that broke on real municipal data: pyarrow infers the column as null
+    from block one and then raises when block two carries text.
+    """
+    filler = "1,\n" * 400_000  # > the 1MB pyarrow block, so the inference is locked in
+    path.write_text("a,b\n" + filler + "2,hello\n2,world\n", encoding="utf-8")
+    return path
+
+
+def test_late_typed_column_recovers_via_pandas_fallback(tmp_path: Path) -> None:
+    """A well-formed file must open even when pyarrow's block-one inference is wrong."""
+    path = _late_typed_column_file(tmp_path / "late_type.csv")
+
+    result = _parse(path)
+
+    assert result.dataset.n_rows() == 400_002
+    assert [i.rule_id for i in result.issues] == ["parser.csv.fallback-engaged"]
+    assert result.dataset.get(400_000, "b") == "hello"
+    assert result.dataset.get(400_001, "b") == "world"
+
+
+def test_fail_policy_still_refuses_the_file(tmp_path: Path) -> None:
+    """on_bad_row=FAIL opts out of recovery and surfaces a typed ParseError."""
+    from importdoctor.domain.errors import ParseError
+    from importdoctor.domain.models.session import BadRowPolicy
+
+    path = _late_typed_column_file(tmp_path / "late_type_fail.csv")
+
+    with pytest.raises(ParseError):
+        _parse(path, ParseOptions(on_bad_row=BadRowPolicy.FAIL))
+
+
+def test_skip_policy_recovers_without_recording_each_row(tmp_path: Path) -> None:
+    """on_bad_row=SKIP takes the single-pass recovery path and still yields every good row."""
+    from importdoctor.domain.models.session import BadRowPolicy
+
+    path = _late_typed_column_file(tmp_path / "late_type_skip.csv")
+
+    result = _parse(path, ParseOptions(on_bad_row=BadRowPolicy.SKIP))
+
+    assert result.dataset.n_rows() == 400_002
+    assert result.dataset.get(400_001, "b") == "world"
+
+
+def test_ragged_row_after_first_block_is_recovered_and_reported(tmp_path: Path) -> None:
+    """A malformed row deep in a large file is skipped and reported, not fatal.
+
+    A ragged row inside pyarrow's first block still fails at open() (covered above). Past that
+    boundary the recovery path takes over: the good rows import and the bad one becomes an
+    Issue, which is what on_bad_row=RECORD_ISSUE promises.
+    """
+    good = "1,2\n" * 400_000
+    path = _write(tmp_path / "ragged_late.csv", "a,b\n" + good + "9,9,9\n" + "3,4\n")
+
+    result = _parse(path)
+
+    assert any(issue.rule_id == "parser.csv.malformed-row" for issue in result.issues)
+    assert result.dataset.n_rows() == 400_001  # every well-formed row survived
+    assert result.dataset.get(400_000, "a") == "3"
+
+
+def test_chunk_len_of_a_column_less_chunk_is_zero() -> None:
+    from importdoctor.infrastructure.parsers.csv_parser import _chunk_len
+
+    assert _chunk_len({}) == 0
