@@ -93,6 +93,8 @@ class _RecordingExportService:
 
 
 def _make(qtbot, *, auto_validate=True):
+    from importdoctor.infrastructure.registry import build_default_registry
+
     window = QWidget()
     qtbot.addWidget(window)
     grid = DataGridView(window)
@@ -107,6 +109,7 @@ def _make(qtbot, *, auto_validate=True):
         validation=_FakeValidationService(),
         health=_FakeHealthService(),
         export=export,
+        registry=build_default_registry(),
         tasks=TaskManager(),
         navigate=nav.append,
         auto_validate=auto_validate,
@@ -155,3 +158,50 @@ def test_validate_without_dataset_is_noop(qtbot) -> None:
     controller, _grid, _validation, nav, _export = _make(qtbot, auto_validate=False)
     controller.validate()  # no dataset loaded
     assert nav == []
+
+
+def test_fix_all_cleans_dataset(qtbot, tmp_path) -> None:
+    # Real registry + real FixService applying whitespace.trim to a real parsed dataset.
+    from importdoctor.application.services.fix_service import FixService
+    from importdoctor.application.services.import_service import ImportService
+    from importdoctor.domain.models.issue import Location, LocationScope
+    from importdoctor.infrastructure.dataset.arrow_dataset import ArrowDatasetFactory
+    from importdoctor.infrastructure.registry import build_default_registry
+
+    registry = build_default_registry()
+    csv = tmp_path / "d.csv"
+    csv.write_text('name\n"alice "\n', encoding="utf-8")  # trailing whitespace
+    dataset = ImportService(registry, ArrowDatasetFactory()).open(str(csv)).dataset
+
+    controller, _grid, _validation, _nav, _export = _make(qtbot, auto_validate=False)
+    # Inject the parsed dataset + a real fix service + the whitespace issue (bypass worker open).
+    controller._dataset = dataset
+    controller._fix_service = FixService(dataset, registry)
+    controller._registry = registry
+    controller._issues = [
+        Issue(
+            "whitespace.trim",
+            Severity.WARNING,
+            "Value has surrounding whitespace",
+            Location(LocationScope.CELL, 0, "name"),
+        )
+    ]
+
+    assert dataset.get(0, "name") == "alice "  # before
+    controller.fix_all()
+    assert dataset.get(0, "name") == "alice"  # trimmed on the staging overlay
+
+
+def test_fix_all_no_fixer_is_graceful(qtbot) -> None:
+    controller, _grid, _validation, _nav, _export = _make(qtbot, auto_validate=False)
+    controller._dataset = _FakeDataset()
+    from importdoctor.application.services.fix_service import FixService
+    from importdoctor.infrastructure.registry import build_default_registry
+
+    controller._fix_service = FixService(_FakeDataset(), build_default_registry())
+    controller._issues = [
+        Issue("no.such.rule", Severity.WARNING, "x", Location(LocationScope.CELL, 0, "name"))
+    ]
+    with qtbot.waitSignal(controller.statusChanged, timeout=1000) as blocker:
+        controller.fix_all()  # rule has no fixer -> graceful message, no crash
+    assert "No auto-fixable" in blocker.args[0]
