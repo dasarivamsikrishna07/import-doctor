@@ -60,6 +60,29 @@ def test_disabled_plugins_bad_type_is_empty(tmp_path: Path) -> None:
     assert settings.disabled_plugins == ()
 
 
+def test_disabled_rules_round_trip(tmp_path: Path) -> None:
+    settings, store = _settings(tmp_path)
+    assert settings.disabled_rules == ()
+    settings.disabled_rules = ("b.rule", "a.rule", "b.rule")
+    # persisted, de-duplicated and sorted deterministically
+    assert Settings(store).disabled_rules == ("a.rule", "b.rule")
+
+
+def test_rule_params_round_trip(tmp_path: Path) -> None:
+    settings, store = _settings(tmp_path)
+    assert settings.rule_params == {}
+    settings.rule_params = {"completeness.required-field": {"required_columns": ["email"]}}
+    assert Settings(store).rule_params == {
+        "completeness.required-field": {"required_columns": ["email"]}
+    }
+
+
+def test_rule_params_bad_type_is_empty(tmp_path: Path) -> None:
+    settings, store = _settings(tmp_path)
+    store.set("engine/rule_params", "not-a-dict")
+    assert settings.rule_params == {}
+
+
 def test_set_rejects_unknown_key(tmp_path: Path) -> None:
     settings, _ = _settings(tmp_path)
     with pytest.raises(KeyError, match="unknown configuration key"):

@@ -228,9 +228,11 @@ def _find_header(column: ColumnSchema, candidates: list[str], fold: bool) -> str
         key = candidate.casefold() if fold else candidate
         if key in alias_set:
             return candidate
-    target = _normalize(column.name)
+    # Normalized match against the column name AND its aliases (punctuation/spacing-insensitive),
+    # so headers like "E-Mail Address" match the alias "email address".
+    targets = {_normalize(column.name)} | {_normalize(a) for a in column.aliases}
     for candidate in candidates:  # normalized
-        if _normalize(candidate) == target:
+        if _normalize(candidate) in targets:
             return candidate
     return None
 
