@@ -72,3 +72,13 @@ def test_theme_manager_switch_emits(qapp) -> None:
     assert received and received[-1] == "dark"
     # Restore a neutral selection so later tests aren't affected by global app state.
     manager.apply(Theme.SYSTEM)
+
+
+def test_file_menu_export_emits_signal(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    export_action = next(
+        a for a in window.findChildren(QAction) if a.text() == "&Export cleaned data…"
+    )
+    with qtbot.waitSignal(window.exportRequested, timeout=1000):
+        export_action.trigger()
