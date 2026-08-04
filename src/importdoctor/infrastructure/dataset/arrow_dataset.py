@@ -57,7 +57,21 @@ class ArrowDataset:
         self._table = table
         self._names: tuple[str, ...] = tuple(table.column_names)
         self._index: dict[str, int] = {name: i for i, name in enumerate(self._names)}
+        # Cell overlay is keyed by (stable base-row id, col index) so edits survive drop/restore.
         self._staging: dict[tuple[int, int], CellValue] = {}
+        # Row-visibility overlay: stable ids hidden from the read surface (ADR-006).
+        self._dropped: set[int] = set()
+        self._visible: list[int] = list(range(int(table.num_rows)))
+
+    def _rebuild_visible(self) -> None:
+        total = int(self._table.num_rows)
+        self._visible = [rid for rid in range(total) if rid not in self._dropped]
+
+    def _stable_id(self, row: int) -> int:
+        """Map a visible row index to its stable base-row id."""
+        if not 0 <= row < len(self._visible):
+            raise ImportDoctorError(f"Row index {row} is out of range")
+        return self._visible[row]
 
     def _col_index(self, col: ColumnRef) -> int:
         if isinstance(col, int):
@@ -69,10 +83,6 @@ class ArrowDataset:
         except KeyError:
             raise ImportDoctorError(f"Unknown column {col!r}") from None
 
-    def _check_row(self, row: int) -> None:
-        if not 0 <= row < self._table.num_rows:
-            raise ImportDoctorError(f"Row index {row} is out of range")
-
     @property
     def columns(self) -> tuple[ColumnSpec, ...]:
         return tuple(
@@ -81,45 +91,56 @@ class ArrowDataset:
         )
 
     def n_rows(self) -> int:
-        return int(self._table.num_rows)
+        return len(self._visible)
 
     def get(self, row: int, col: ColumnRef) -> CellValue:
         col_index = self._col_index(col)
-        self._check_row(row)
-        if (row, col_index) in self._staging:
-            return self._staging[row, col_index]
-        return to_cell_value(self._table.column(col_index)[row].as_py())
+        rid = self._stable_id(row)
+        if (rid, col_index) in self._staging:
+            return self._staging[rid, col_index]
+        return to_cell_value(self._table.column(col_index)[rid].as_py())
 
     def set(self, row: int, col: ColumnRef, value: CellValue) -> None:
         col_index = self._col_index(col)
-        self._check_row(row)
-        self._staging[row, col_index] = value
+        rid = self._stable_id(row)
+        self._staging[rid, col_index] = value
 
     def iter_column(self, col: ColumnRef) -> Iterator[CellValue]:
         col_index = self._col_index(col)
-        values = self._table.column(col_index).to_pylist()
-        for row, value in enumerate(values):
-            if (row, col_index) in self._staging:
-                yield self._staging[row, col_index]
+        column = self._table.column(col_index)
+        for rid in self._visible:
+            if (rid, col_index) in self._staging:
+                yield self._staging[rid, col_index]
             else:
-                yield to_cell_value(value)
+                yield to_cell_value(column[rid].as_py())
 
     def chunks(self, size: int) -> Iterator[DatasetChunk]:
         if size <= 0:
             raise ValueError("chunk size must be positive")
-        total = self._table.num_rows
-        for start in range(0, total, size):
-            length = min(size, total - start)
-            window = self._table.slice(start, length)
+        visible = self._visible
+        for start in range(0, len(visible), size):
+            ids = visible[start : start + size]
             data: dict[str, list[CellValue]] = {}
             for col_index, name in enumerate(self._names):
-                values = [to_cell_value(v) for v in window.column(col_index).to_pylist()]
-                for offset in range(length):
-                    key = (start + offset, col_index)
-                    if key in self._staging:
-                        values[offset] = self._staging[key]
+                column = self._table.column(col_index)
+                values: list[CellValue] = []
+                for rid in ids:
+                    if (rid, col_index) in self._staging:
+                        values.append(self._staging[rid, col_index])
+                    else:
+                        values.append(to_cell_value(column[rid].as_py()))
                 data[name] = values
-            yield DatasetChunk(start_row=start, n_rows=length, data=data)
+            yield DatasetChunk(start_row=start, n_rows=len(ids), data=data)
+
+    def drop_rows(self, rows: Sequence[int]) -> tuple[int, ...]:
+        ids = sorted({self._stable_id(row) for row in rows})
+        self._dropped.update(ids)
+        self._rebuild_visible()
+        return tuple(ids)
+
+    def restore_rows(self, row_ids: Sequence[int]) -> None:
+        self._dropped.difference_update(row_ids)
+        self._rebuild_visible()
 
 
 class ArrowDatasetBuilder:

@@ -17,7 +17,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from importdoctor.application.commands.command_stack import CommandStack
-from importdoctor.domain.commands import EditCommand
+from importdoctor.domain.commands import DropRowsCommand, EditCommand
 from importdoctor.domain.errors import FixError
 from importdoctor.domain.models.dataset import Dataset
 from importdoctor.domain.models.fix import CellEdit, Changeset, FixType
@@ -116,6 +116,21 @@ class FixService:
             per_rule=per_rule,
         )
 
+    def preview_from_fixes(
+        self, fixes: Sequence[Fix], kind: FixKind = FixKind.CUSTOM, label: str = "Fix"
+    ) -> FixPreview:
+        """Build a preview from externally-produced fixes (e.g. schema-default fills)."""
+        return self._build_preview(list(fixes), kind, label)
+
+    def drop_rows(self, rows: Sequence[int], label: str | None = None) -> bool:
+        """Remove ``rows`` (visible indices) as one reversible command. ``False`` if empty."""
+        unique = sorted(set(rows))
+        if not unique:
+            return False
+        text = label or f"Remove {len(unique)} row(s)"
+        self._stack.commit(DropRowsCommand(label=text, rows=tuple(unique)))
+        return True
+
     # --- committing / history ---
     def apply(self, preview: FixPreview) -> bool:
         """Commit a preview as one reversible command. Returns ``False`` if it was a no-op."""
@@ -136,6 +151,19 @@ class FixService:
             return False
         self._stack.commit(EditCommand(label=preview.label, edits=tuple(edits)))
         return True
+
+    def cell_edit_journal(self) -> tuple[CellEdit, ...]:
+        """The committed cell edits, oldest first (for session persistence)."""
+        edits: list[CellEdit] = []
+        for command in self._stack.applied():
+            edits.extend(command.to_changeset().edits)
+        return tuple(edits)
+
+    def seed_journal(self, edits: Sequence[CellEdit]) -> None:
+        """Rehydrate history from a restored session's journal (edits already on staging)."""
+        if edits:
+            self._stack.seed(EditCommand(label="Restored session", edits=tuple(edits)))
+        self._stack.mark_saved()
 
     def undo(self) -> bool:
         return self._stack.undo() is not None

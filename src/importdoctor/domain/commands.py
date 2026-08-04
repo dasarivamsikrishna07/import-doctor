@@ -55,6 +55,36 @@ class EditCommand:
 
 
 @dataclass(slots=True)
+class DropRowsCommand:
+    """A reversible command that hides rows from the dataset (e.g. duplicate removal).
+
+    ``rows`` are visible indices at apply time; ``apply`` captures the stable ids the dataset
+    returns so ``revert`` restores exactly those rows. Row removals are not cell edits, so the
+    changeset is empty. See ``docs/09-adr/ADR-006-reversible-row-removal.md``.
+    """
+
+    label: str
+    rows: tuple[int, ...]
+    _dropped_ids: tuple[int, ...] = ()
+
+    @property
+    def targets(self) -> tuple[CellRef, ...]:
+        return ()
+
+    def row_count(self) -> int:
+        return len(self.rows)
+
+    def apply(self, dataset: Dataset) -> None:
+        self._dropped_ids = dataset.drop_rows(self.rows)
+
+    def revert(self, dataset: Dataset) -> None:
+        dataset.restore_rows(self._dropped_ids)
+
+    def to_changeset(self) -> Changeset:
+        return Changeset(edits=())
+
+
+@dataclass(slots=True)
 class Transaction:
     """A group of commands treated as one undoable step (e.g. one bulk fix or Fix All)."""
 
