@@ -38,6 +38,13 @@ def detect_encoding(sample: bytes) -> tuple[str, float]:
     if best is None:
         return "utf-8", 0.0
     encoding = (best.encoding or "utf-8").replace("_", "-")
+    if encoding == "ascii":
+        # ``sample`` is only the file's first SNIFF_BUDGET_BYTES, so an all-ASCII prefix says
+        # nothing about the rest — real exports routinely stay ASCII for megabytes and then hit
+        # an accented name. ASCII is a strict subset of UTF-8, so widening decodes the sampled
+        # bytes identically while surviving non-ASCII later in the file; committing to "ascii"
+        # instead makes the full read raise UnicodeDecodeError.
+        return "utf-8", 1.0
     return encoding, 1.0
 
 

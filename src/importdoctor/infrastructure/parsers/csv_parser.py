@@ -43,7 +43,10 @@ class CsvParser(StreamingParser):
     extensions = frozenset({"csv", "tsv", "txt", "tab"})
 
     def sniff(self, path: str) -> SniffResult:
-        sample = Path(path).read_bytes()[:SNIFF_BUDGET_BYTES]
+        # Read only the sniff budget: read_bytes()[:N] pulls the whole file into memory first,
+        # which costs the file's full size in RSS before parsing even starts (rule 12).
+        with Path(path).open("rb") as handle:
+            sample = handle.read(SNIFF_BUDGET_BYTES)
         encoding, encoding_confidence = detection.detect_encoding(sample)
         text = sample.decode(encoding, errors="replace")
         delimiter, delimiter_confidence = detection.detect_delimiter(text)
