@@ -17,13 +17,16 @@ from PySide6.QtWidgets import QFileDialog, QWidget
 
 from importdoctor.application.engine.rule_engine import ValidationReport
 from importdoctor.application.services.export_service import ExportService
+from importdoctor.application.services.fix_service import FixService
 from importdoctor.application.services.health_service import HealthService
 from importdoctor.application.services.import_service import ImportService
 from importdoctor.application.services.validation_service import ValidationService
 from importdoctor.domain.models.dataset import Dataset
 from importdoctor.domain.models.export import ExportOptions
+from importdoctor.domain.models.issue import Issue
 from importdoctor.domain.models.parsing import ParseResult
 from importdoctor.domain.models.session import ParseOptions
+from importdoctor.domain.ports import RuleRegistry
 from importdoctor.ui.presenters.import_presenter import ImportPresenter
 from importdoctor.ui.presenters.validation_presenter import ValidationPresenter
 from importdoctor.ui.views.data_grid_view import DataGridView
@@ -48,6 +51,7 @@ class WorkspaceController(QObject):
         validation: ValidationService,
         health: HealthService,
         export: ExportService,
+        registry: RuleRegistry,
         tasks: TaskManager,
         navigate: Callable[[str], None],
         auto_validate: bool = True,
@@ -58,6 +62,7 @@ class WorkspaceController(QObject):
         self._validation_view = validation_view
         self._health = health
         self._export = export
+        self._registry = registry
         self._tasks = tasks
         self._navigate = navigate
         self._auto_validate = auto_validate
@@ -65,6 +70,8 @@ class WorkspaceController(QObject):
         self._import_presenter = ImportPresenter(imports, tasks, self)
         self._validation_presenter = ValidationPresenter(validation, tasks, self)
         self._dataset: Dataset | None = None
+        self._fix_service: FixService | None = None
+        self._issues: list[Issue] = []
         self._source_name = ""
 
         self._import_presenter.parsed.connect(self._on_parsed)
@@ -74,6 +81,7 @@ class WorkspaceController(QObject):
         self._validation_presenter.failed.connect(self._on_failed)
         self._data_grid.validateRequested.connect(self.validate)
         self._data_grid.exportRequested.connect(self.prompt_export)
+        self._validation_view.explorer.fixAllRequested.connect(self.fix_all)
 
     # --- open / import -----------------------------------------------------------------------
 
@@ -104,6 +112,7 @@ class WorkspaceController(QObject):
 
     def _on_parsed(self, result: object) -> None:
         self._dataset = cast(ParseResult, result).dataset
+        self._fix_service = FixService(self._dataset, self._registry)
         self._data_grid.set_dataset(self._dataset, source_name=self._source_name)
         self._navigate("data")
         self.statusChanged.emit(f"Opened {self._source_name} ({self._dataset.n_rows():,} rows)")
@@ -123,16 +132,41 @@ class WorkspaceController(QObject):
 
     def _on_validated(self, report: object) -> None:
         validation = cast(ValidationReport, report)
-        issues = validation.issues
+        self._issues = list(validation.issues)
         rows = self._dataset.n_rows() if self._dataset is not None else 0
         score = self._health.compute(
             validation.rule_results,
             rows,
             time.time(),
-            total_issues=len(issues),
+            total_issues=len(self._issues),
         )
-        self._validation_view.on_finished(len(issues), score)
-        self.statusChanged.emit(f"Validated - {len(issues):,} issue(s)")
+        self._validation_view.on_finished(len(self._issues), score)
+        self.statusChanged.emit(f"Validated - {len(self._issues):,} issue(s)")
+
+    # --- fix ---------------------------------------------------------------------------------
+
+    def fix_all(self) -> None:
+        """Apply every auto-fixable issue (grouped by rule) to staging, then re-validate."""
+        if self._dataset is None or self._fix_service is None or not self._issues:
+            return
+        by_rule: dict[str, list[Issue]] = {}
+        for issue in self._issues:
+            by_rule.setdefault(issue.rule_id, []).append(issue)
+
+        fixed_cells = 0
+        for rule_id, issues in by_rule.items():
+            if self._registry.fixer_for(rule_id) is None:
+                continue  # no paired auto-fixer (e.g. "missing required value")
+            preview = self._fix_service.bulk_fix(rule_id, issues)
+            if self._fix_service.apply(preview):
+                fixed_cells += preview.affected_cells
+
+        if fixed_cells:
+            self._data_grid.set_dataset(self._dataset, source_name=self._source_name)
+            self.statusChanged.emit(f"Fixed {fixed_cells:,} cell(s) - re-validating…")
+            self.validate()  # chunks() reflects staging, so the score rises
+        else:
+            self.statusChanged.emit("No auto-fixable issues in the current results")
 
     # --- export ------------------------------------------------------------------------------
 

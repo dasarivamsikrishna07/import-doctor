@@ -1,0 +1,18 @@
+id,name,email,city,department,salary
+1,Alice Johnson ,alice.johnson@example.com,New York,Engineering,95000
+2, Bob Smith,BOB.SMITH@EXAMPLE.COM,Austin,Sales,72000
+3,Carol Diaz,,Denver,Engineering,88000
+4,,dave@example.com,Miami,Marketing,64000
+5,Eve Adams,eve.adams@example.com ,  Boise  ,Sales,71000
+6,Frank Moore,frank@example.com,Seattle,,80000
+7,Grace Lee,grace.lee@example.com,Portland,Engineering,
+8,Henry Ford,henry@example.com,Chicago,Operations,69000
+9,Ivy Chen,ivy.chen@example.com,Boston,Engineering,102000
+10,Jack Ryan,jack.ryan@example.com,Reno,Sales,73000
+8,Henry Ford,henry@example.com,Chicago,Operations,69000
+11,Karen Hill ,karen.hill@example.com,Dallas,Marketing,66000
+12,Leo Park,LEO.PARK@example.com,,Engineering,91000
+13,Mia Wong,mia@example.com,Phoenix,Sales,70000
+14,,,,,
+15,Oscar Reed,oscar.reed@example.com,Atlanta,Operations,68000
+10,Jack Ryan,jack.ryan@example.com,Reno,Sales,73000

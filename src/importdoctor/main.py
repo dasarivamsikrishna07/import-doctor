@@ -23,6 +23,7 @@ from importdoctor.application.services.recovery_service import RecoveryService
 from importdoctor.application.services.session_service import SessionService
 from importdoctor.application.services.validation_service import ValidationService
 from importdoctor.constants import APP_NAME
+from importdoctor.domain.ports import RuleRegistry
 from importdoctor.infrastructure.dataset.arrow_dataset import ArrowDatasetFactory
 from importdoctor.infrastructure.logging.file_logger import RotatingFileLogger, build_file_logger
 from importdoctor.infrastructure.persistence.app_lock import AppLock
@@ -46,7 +47,7 @@ class Services:
     config: FileConfigStore
     settings: Settings
     logger: RotatingFileLogger
-    registry: object
+    registry: RuleRegistry
     dataset_factory: ArrowDatasetFactory
     imports: ImportService
     validation: ValidationService
@@ -167,6 +168,7 @@ def run(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - launche
         validation=services.validation,
         health=services.health,
         export=services.export,
+        registry=services.registry,
         tasks=window.tasks,
         navigate=window.show_screen,
         auto_validate=services.settings.validate_on_open,
