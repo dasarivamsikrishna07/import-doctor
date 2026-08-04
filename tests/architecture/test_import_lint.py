@@ -54,6 +54,8 @@ def test_domain_import_is_pure() -> None:
         [sys.executable, "-c", _SMOKE.format(FORBIDDEN)],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         cwd=str(REPO_ROOT),
         env={**env, "SYSTEMROOT": ""},
         check=False,
@@ -69,6 +71,11 @@ def test_importlinter_contracts() -> None:
         ["lint-imports"],  # noqa: S607 - resolved on PATH in dev/CI
         capture_output=True,
         text=True,
+        # import-linter prints a UTF-8 box-drawing banner; without an explicit encoding
+        # `text=True` decodes via the ANSI codepage on Windows (cp1252) and raises
+        # UnicodeDecodeError inside subprocess's reader thread.
+        encoding="utf-8",
+        errors="replace",
         cwd=str(REPO_ROOT),
         check=False,
     )
