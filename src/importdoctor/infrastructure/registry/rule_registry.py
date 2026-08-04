@@ -121,11 +121,12 @@ def _builtin_parsers() -> tuple[Parser, ...]:
     from importdoctor.infrastructure.parsers import (
         CsvParser,
         JsonParser,
+        XlsParser,
         XlsxParser,
         XmlParser,
     )
 
-    return (CsvParser(), XlsxParser(), JsonParser(), XmlParser())
+    return (CsvParser(), XlsxParser(), XlsParser(), JsonParser(), XmlParser())
 
 
 def _builtin_exporters() -> tuple[Exporter, ...]:

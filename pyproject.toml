@@ -43,8 +43,9 @@ select = ["E", "F", "I", "UP", "B", "S", "ANN", "RUF"]
 [tool.ruff.lint.per-file-ignores]
 # Tests may use assert, need no return annotations, and parse their own trusted XML output.
 "tests/**" = ["S101", "ANN001", "ANN201", "ANN202", "S314", "S320"]
-# openpyxl/lxml are untyped C libraries; their objects are an Any boundary in these adapters.
+# openpyxl/xlrd/lxml are untyped C libraries; their objects are an Any boundary in these adapters.
 "src/importdoctor/infrastructure/parsers/xlsx_parser.py" = ["ANN401"]
+"src/importdoctor/infrastructure/parsers/xls_parser.py" = ["ANN401"]
 "src/importdoctor/infrastructure/parsers/xml_parser.py" = ["ANN401"]
 # Benchmarks are dev tooling: asserts are determinism guards; RNG is for data shape, not crypto.
 "benchmarks/**" = ["S101", "S311"]
