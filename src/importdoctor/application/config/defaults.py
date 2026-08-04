@@ -46,6 +46,8 @@ DEFAULTS: Final[dict[str, object]] = {
     "engine/validate_on_open": True,
     "engine/dedup_fuzzy_threshold": 0.85,
     "engine/max_issues_per_rule": 100_000,
+    "engine/disabled_rules": [],
+    "engine/rule_params": {},
     # performance/
     "performance/chunk_rows": DATASET_CHUNK_ROWS,
     "performance/chunk_target_bytes": 16_777_216,

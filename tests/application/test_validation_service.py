@@ -31,3 +31,20 @@ def test_validate_clean_data_has_no_issues() -> None:
     ds = FakeDataset(["name"], [["alice"], ["bob"]])
     report = service.validate(ds)
     assert report.issues == ()
+
+
+def test_disabled_rule_does_not_run() -> None:
+    service = ValidationService(build_default_registry())
+    ds = FakeDataset(["name"], [["alice "], ["bob"]])  # trailing whitespace
+    # Enable everything except whitespace.trim -> no whitespace issues.
+    report = service.validate(ds, enabled_rule_ids=["validity.non-printable"])
+    assert all(issue.rule_id != "whitespace.trim" for issue in report.issues)
+    assert all(r.rule_id != "whitespace.trim" for r in report.rule_results)
+
+
+def test_empty_enabled_set_runs_nothing() -> None:
+    service = ValidationService(build_default_registry())
+    ds = FakeDataset(["name"], [["alice "]])
+    report = service.validate(ds, enabled_rule_ids=[])
+    assert report.issues == ()
+    assert report.rule_results == ()

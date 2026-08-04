@@ -5,6 +5,8 @@ Qt-free; depends on a :class:`RuleRegistry` (for the rule set) and the :class:`R
 
 from __future__ import annotations
 
+from collections.abc import Collection
+
 from importdoctor.application.engine.rule_engine import (
     BatchCallback,
     ParamsByRule,
@@ -29,9 +31,17 @@ class ValidationService:
         cancel: CancellationToken | None = None,
         params_by_rule: ParamsByRule | None = None,
         on_batch: BatchCallback | None = None,
+        enabled_rule_ids: Collection[str] | None = None,
     ) -> ValidationReport:
-        """Run all registered rules over ``dataset`` and return the report."""
+        """Run the enabled registered rules over ``dataset`` and return the report.
+
+        ``enabled_rule_ids`` (``None`` ⇒ all rules) restricts the run to the given rule ids, so a
+        rule disabled in the Rule Manager does not execute.
+        """
         rules = tuple(self._registry.all_rules())
+        if enabled_rule_ids is not None:
+            allowed = set(enabled_rule_ids)
+            rules = tuple(rule for rule in rules if rule.rule_id in allowed)
         return self._engine.run(
             dataset,
             rules,

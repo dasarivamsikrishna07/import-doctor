@@ -111,6 +111,30 @@ class Settings:
             "engine/max_issues_per_rule", _default_int("engine/max_issues_per_rule")
         )
 
+    @property
+    def disabled_rules(self) -> tuple[str, ...]:
+        value = self._c.get_json("engine/disabled_rules", [])
+        return tuple(str(item) for item in value) if isinstance(value, list) else ()
+
+    @disabled_rules.setter
+    def disabled_rules(self, value: tuple[str, ...]) -> None:
+        self._c.set("engine/disabled_rules", sorted(set(value)))
+
+    @property
+    def rule_params(self) -> dict[str, dict[str, object]]:
+        value = self._c.get_json("engine/rule_params", {})
+        if not isinstance(value, dict):
+            return {}
+        result: dict[str, dict[str, object]] = {}
+        for rule_id, params in value.items():
+            if isinstance(params, dict):
+                result[str(rule_id)] = {str(k): v for k, v in params.items()}
+        return result
+
+    @rule_params.setter
+    def rule_params(self, value: dict[str, dict[str, object]]) -> None:
+        self._c.set("engine/rule_params", value)
+
     # --- performance/ ---
     @property
     def chunk_rows(self) -> int:
