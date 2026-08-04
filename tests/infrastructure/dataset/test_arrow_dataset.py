@@ -169,3 +169,42 @@ def test_rich_values_normalized_to_strings() -> None:
 
     ds = ArrowDataset(pa.table({"day": pa.array([datetime.date(2026, 1, 1)])}))
     assert ds.get(0, "day") == "2026-01-01"
+
+
+def test_builder_widens_column_when_chunks_disagree_on_type() -> None:
+    """A parser that recovers mid-file emits text where earlier chunks held numbers.
+
+    Text is the only type that holds both, and keeping the values matters more than the
+    narrower type — refusing to build the table would discard the user's data.
+    """
+    sink = ArrowDatasetFactory().new_sink()
+    sink.begin([ColumnSpec(name="a", index=0)])
+    sink.append_chunk(DatasetChunk(start_row=0, n_rows=1, data={"a": [1]}))
+    sink.append_chunk(DatasetChunk(start_row=1, n_rows=1, data={"a": ["x"]}))
+
+    dataset = sink.finish()
+
+    assert dataset.n_rows() == 2
+    assert dataset.get(0, "a") == "1"
+    assert dataset.get(1, "a") == "x"
+
+
+def test_builder_widens_mixed_types_inside_one_chunk() -> None:
+    sink = ArrowDatasetFactory().new_sink()
+    sink.begin([ColumnSpec(name="a", index=0)])
+    sink.append_chunk(DatasetChunk(start_row=0, n_rows=2, data={"a": [1, "x"]}))
+
+    dataset = sink.finish()
+
+    assert dataset.get(0, "a") == "1"
+    assert dataset.get(1, "a") == "x"
+
+
+def test_builder_with_columns_but_no_chunks_is_empty() -> None:
+    sink = ArrowDatasetFactory().new_sink()
+    sink.begin([ColumnSpec(name="a", index=0)])
+
+    dataset = sink.finish()
+
+    assert dataset.n_rows() == 0
+    assert [c.name for c in dataset.columns] == ["a"]

@@ -146,27 +146,62 @@ class ArrowDataset:
 class ArrowDatasetBuilder:
     """A :class:`DatasetSink` that accumulates streamed chunks into an :class:`ArrowDataset`.
 
-    Columns are accumulated per-column so the final per-column Arrow type is inferred once
-    over all rows (consistent typing across chunks).
+    Each chunk is converted to Arrow immediately and only the Arrow arrays are retained, so
+    peak memory tracks Arrow's compact layout rather than the Python objects that carried the
+    values in (rule 12). Holding whole columns as Python lists until ``finish`` cost ~5x the
+    file size on a 167MB import; converting per chunk keeps that bounded.
+
+    Types are unified at ``finish``: chunks that disagree widen to text (see :func:`_to_array`).
     """
 
     def __init__(self) -> None:
         self._names: list[str] = []
-        self._columns: dict[str, list[CellValue]] = {}
+        self._chunks: dict[str, list[pa.Array]] = {}
 
     def begin(self, columns: Sequence[ColumnSpec]) -> None:
         self._names = [spec.name for spec in columns]
-        self._columns = {name: [] for name in self._names}
+        self._chunks = {name: [] for name in self._names}
 
     def append_chunk(self, chunk: DatasetChunk) -> None:
         for name in self._names:
-            self._columns[name].extend(chunk.data[name])
+            self._chunks[name].append(_to_array(list(chunk.data[name])))
 
     def finish(self) -> ArrowDataset:
         if not self._names:
             return ArrowDataset(pa.table({}))
-        table = pa.table({name: pa.array(self._columns[name]) for name in self._names})
+        table = pa.table({name: _combine(self._chunks[name]) for name in self._names})
         return ArrowDataset(table)
+
+
+def _combine(arrays: list[pa.Array]) -> pa.ChunkedArray:
+    """Join one column's per-chunk arrays, widening to text if the chunks disagree on type.
+
+    A parser that recovers mid-file (the CSV pandas fallback) emits text for rows the fast
+    path typed as numbers, so the chunks of a single column can differ. Text is the only type
+    that can hold both, and preserving the values matters more than the narrower type.
+    """
+    if not arrays:
+        return pa.chunked_array([pa.array([])])
+    types = {array.type for array in arrays}
+    if len(types) > 1:
+        arrays = [
+            array if array.type == pa.string() else array.cast(pa.string()) for array in arrays
+        ]
+    return pa.chunked_array(arrays)
+
+
+def _to_array(values: list[CellValue]) -> pa.Array:
+    """Build a column, widening to text when one column carries mixed types.
+
+    A column can receive values of more than one type when a parser recovers mid-file — the
+    CSV reader's pandas fallback delivers text where the fast pyarrow path delivered numbers.
+    Refusing to build the table there would throw the user's data away over an inconsistency
+    the product exists to surface, so widen to text and let the rules report it.
+    """
+    try:
+        return pa.array(values)
+    except (pa.ArrowInvalid, pa.ArrowTypeError):
+        return pa.array([None if v is None else str(v) for v in values], type=pa.string())
 
 
 class ArrowDatasetFactory:
