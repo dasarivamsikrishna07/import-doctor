@@ -27,8 +27,10 @@ from importdoctor.domain.models.health import Dimension
 from importdoctor.domain.models.issue import Issue
 from importdoctor.domain.models.parsing import ParseResult, SniffResult
 from importdoctor.domain.models.recovery import JournalReadResult, JournalRecord
+from importdoctor.domain.models.report import Report
 from importdoctor.domain.models.schema import HeaderMapping, InferenceOptions, Schema
 from importdoctor.domain.models.session import ParseOptions, Session, SourceRef
+from importdoctor.domain.models.template import Template
 
 # The richer Rule/Fixer contracts and the rule category enum live in domain/rules/base.py
 # (adopted 2026-06-28). Re-exported here (via __all__) so callers can keep importing them
@@ -53,12 +55,15 @@ __all__ = [
     "ProcessLock",
     "ProgressFn",
     "RecoveryJournal",
+    "ReportRenderer",
+    "ReportWriter",
     "Rule",
     "RuleMetadata",
     "RuleRegistry",
     "RuleScope",
     "SchemaValidator",
     "SessionStore",
+    "TemplateProvider",
 ]
 
 # --------------------------------------------------------------------------------------
@@ -206,6 +211,55 @@ class ChangeLogWriter(Protocol):
 
     def write(self, changeset: Changeset, export_path: str, options: ExportOptions) -> str:
         """Write the change-log next to ``export_path`` and return its path."""
+        ...
+
+
+@runtime_checkable
+class ReportRenderer(Protocol):
+    """Renders a :class:`Report` to a concrete document format (text).
+
+    New output formats (PDF/HTML) implement this port against the same ``Report`` model, so the
+    report-building business logic never changes. Concrete: MarkdownReportRenderer.
+    """
+
+    @property
+    def format_id(self) -> str:
+        """Stable format identifier (e.g. ``"markdown"``)."""
+        ...
+
+    @property
+    def extension(self) -> str:
+        """Suggested file extension including the dot (e.g. ``".md"``)."""
+        ...
+
+    def render(self, report: Report) -> str:
+        """Render ``report`` deterministically to text (pure; no I/O, no clock)."""
+        ...
+
+
+@runtime_checkable
+class ReportWriter(Protocol):
+    """Persists rendered report text atomically. Concrete: AtomicReportWriter."""
+
+    def write(self, text: str, path: str, *, overwrite: bool = True) -> None:
+        """Write ``text`` to ``path`` atomically (temp + rename); source files untouched."""
+        ...
+
+
+@runtime_checkable
+class TemplateProvider(Protocol):
+    """Supplies target-system templates. Concrete: BuiltinTemplateCatalog (bundled JSON).
+
+    Implementations return templates deterministically ordered so the picker is stable, and load
+    everything they have — the catalog scales to unlimited systems grouped by ``category``.
+    """
+
+    def list(self) -> tuple[Template, ...]:
+        """All available templates, deterministically ordered (category, then system/object)."""
+        ...
+
+    def get(self, template_id: str) -> Template | None:
+        """The template for ``template_id``, or ``None`` if unknown."""
         ...
 
 
