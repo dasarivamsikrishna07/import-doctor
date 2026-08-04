@@ -6,6 +6,8 @@ emits intent (validate, export) — the controller drives the services. No busin
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -18,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from importdoctor.domain.models.dataset import Dataset
+from importdoctor.domain.models.issue import Issue
 from importdoctor.ui.models.dataset_table_model import DatasetTableModel
 
 
@@ -62,3 +65,25 @@ class DataGridView(QWidget):
         self._summary.setText(f"{name}{dataset.n_rows():,} rows x {cols} columns")
         self._validate.setEnabled(True)
         self._export.setEnabled(True)
+
+    def highlight_issues(self, issues: Sequence[Issue]) -> None:
+        """Color problem cells (by severity) and set per-cell rule tooltips."""
+        self._model.set_issues(issues)
+
+    def mark_fixed(self, cells: Sequence[tuple[int, str]]) -> None:
+        """Flag cells as just-fixed (green); their problem highlight is removed."""
+        self._model.mark_fixed(cells)
+
+    def clear_fixed(self) -> None:
+        """Clear the just-fixed markers (e.g. when a fresh run starts)."""
+        self._model.clear_fixed()
+
+    def scroll_to_cell(self, row: int, column: str) -> None:
+        """Select and scroll the table to ``(row, column)`` (jump-to-cell from an issue)."""
+        col_index = self._model.column_index(column)
+        if col_index is None:
+            return
+        index = self._model.index(row, col_index)
+        if index.isValid():
+            self._table.setCurrentIndex(index)
+            self._table.scrollTo(index, QAbstractItemView.ScrollHint.PositionAtCenter)
