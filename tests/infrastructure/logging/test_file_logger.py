@@ -111,6 +111,23 @@ def test_no_redaction_when_disabled(tmp_path: Path) -> None:
     assert "/home/alice/secret/data.csv" in _read_log(tmp_path)
 
 
+def test_path_redaction_is_separator_agnostic(tmp_path: Path) -> None:
+    """Both separators redact on every platform.
+
+    Qt returns ``/``-separated paths even on Windows (``QFileDialog`` -> ``C:/Users/...``), so a
+    check keyed on ``os.sep`` alone leaked the whole directory there. Regression guard.
+    """
+    logger = build_file_logger(tmp_path, "INFO", redact_paths=True)
+    logger.info("open.forward", path="C:/Users/alice/secret/data.csv")
+    logger.info("open.backward", path="C:\\Users\\alice\\secret\\data.csv")
+    logger.info("open.posix", path="/home/alice/secret/data.csv")
+    logger.close()
+    text = _read_log(tmp_path)
+    assert "alice" not in text  # no username leaks
+    assert "secret" not in text  # no directory names leak
+    assert text.count("data.csv") == 3  # filename is deliberately kept
+
+
 def test_formatter_without_context_has_no_json_tail() -> None:
     formatter = ContextFormatter()
     record = logging.LogRecord("importdoctor", logging.INFO, "f", 1, "event.only", None, None)
