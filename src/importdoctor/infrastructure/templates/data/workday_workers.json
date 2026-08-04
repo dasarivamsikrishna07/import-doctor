@@ -1,0 +1,36 @@
+{
+  "template_id": "workday.workers",
+  "system": "Workday",
+  "object_name": "Workers",
+  "category": "HR",
+  "description": "Prepare an employee/worker list for import into Workday.",
+  "icon": "👥",
+  "doc_url": "https://doc.workday.com/",
+  "metadata": {
+    "version": 1,
+    "vendor": "Workday",
+    "supported_product_version": "Workday 2024R2",
+    "last_updated": "2026-08-01"
+  },
+  "schema": {
+    "format_version": 1,
+    "schema_id": "workday.workers",
+    "name": "Workday Workers",
+    "version": 1,
+    "allow_extra_columns": true,
+    "primary_key": ["Employee ID"],
+    "case_insensitive_headers": true,
+    "columns": [
+      {"name": "Employee ID", "type": "STRING", "required": true, "constraints": {"unique": true}, "description": "Unique worker identifier (required).", "aliases": ["employee id", "emp id", "worker id", "id", "employee number", "staff id"]},
+      {"name": "First Name", "type": "STRING", "required": true, "aliases": ["first name", "firstname", "given name", "fname"]},
+      {"name": "Last Name", "type": "STRING", "required": true, "aliases": ["last name", "lastname", "surname", "family name", "lname"]},
+      {"name": "Email", "type": "EMAIL", "required": false, "aliases": ["email", "work email", "e-mail", "email address"]},
+      {"name": "Hire Date", "type": "DATE", "required": false, "description": "ISO date (YYYY-MM-DD).", "aliases": ["hire date", "start date", "date of hire", "hired"]},
+      {"name": "Job Title", "type": "STRING", "required": false, "aliases": ["job title", "title", "position", "role"]},
+      {"name": "Department", "type": "STRING", "required": false, "aliases": ["department", "dept", "team", "business unit"]},
+      {"name": "Manager", "type": "STRING", "required": false, "aliases": ["manager", "supervisor", "reports to"]},
+      {"name": "Location", "type": "STRING", "required": false, "aliases": ["location", "office", "site", "work location"]},
+      {"name": "Employment Type", "type": "ENUM", "required": false, "constraints": {"enum": ["Full-time", "Part-time", "Contract", "Intern", "Temporary"]}, "aliases": ["employment type", "worker type", "type", "contract type"]}
+    ]
+  }
+}
