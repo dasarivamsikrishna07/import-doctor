@@ -1,0 +1,37 @@
+{
+  "template_id": "hubspot.contacts",
+  "system": "HubSpot",
+  "object_name": "Contacts",
+  "category": "CRM",
+  "description": "Prepare a contact list for import into HubSpot.",
+  "icon": "🎯",
+  "doc_url": "https://knowledge.hubspot.com/crm-setup/import-objects",
+  "metadata": {
+    "version": 1,
+    "vendor": "HubSpot",
+    "supported_product_version": "HubSpot 2024",
+    "last_updated": "2026-08-01"
+  },
+  "schema": {
+    "format_version": 1,
+    "schema_id": "hubspot.contacts",
+    "name": "HubSpot Contacts",
+    "version": 1,
+    "allow_extra_columns": true,
+    "primary_key": ["Email"],
+    "case_insensitive_headers": true,
+    "columns": [
+      {"name": "Email", "type": "EMAIL", "required": true, "constraints": {"unique": true}, "description": "Contact email — HubSpot's unique key (required).", "aliases": ["email", "e-mail", "email address", "mail"]},
+      {"name": "First Name", "type": "STRING", "required": false, "aliases": ["first name", "firstname", "given name", "fname"]},
+      {"name": "Last Name", "type": "STRING", "required": false, "aliases": ["last name", "lastname", "surname", "family name", "lname"]},
+      {"name": "Phone Number", "type": "PHONE", "required": false, "aliases": ["phone", "phone number", "telephone", "tel", "mobile"]},
+      {"name": "Company Name", "type": "STRING", "required": false, "aliases": ["company", "company name", "organization", "business"]},
+      {"name": "Job Title", "type": "STRING", "required": false, "aliases": ["job title", "title", "position", "role"]},
+      {"name": "Website URL", "type": "URL", "required": false, "aliases": ["website", "url", "web", "site", "domain"]},
+      {"name": "Lifecycle Stage", "type": "ENUM", "required": false, "constraints": {"enum": ["subscriber", "lead", "marketingqualifiedlead", "salesqualifiedlead", "opportunity", "customer", "evangelist", "other"]}, "aliases": ["lifecycle stage", "lifecyclestage", "stage"]},
+      {"name": "City", "type": "STRING", "required": false, "aliases": ["city", "town"]},
+      {"name": "State/Region", "type": "STRING", "required": false, "aliases": ["state", "region", "province", "state/region"]},
+      {"name": "Country", "type": "STRING", "required": false, "aliases": ["country", "country/region", "nation"]}
+    ]
+  }
+}

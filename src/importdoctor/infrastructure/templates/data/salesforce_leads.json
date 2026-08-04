@@ -1,0 +1,37 @@
+{
+  "template_id": "salesforce.leads",
+  "system": "Salesforce",
+  "object_name": "Leads",
+  "category": "CRM",
+  "description": "Prepare a lead list for import into Salesforce (Data Import Wizard).",
+  "icon": "☁️",
+  "doc_url": "https://help.salesforce.com/s/articleView?id=sf.import_with_data_import_wizard.htm",
+  "metadata": {
+    "version": 1,
+    "vendor": "Salesforce",
+    "supported_product_version": "Salesforce Lightning 2024",
+    "last_updated": "2026-08-01"
+  },
+  "schema": {
+    "format_version": 1,
+    "schema_id": "salesforce.leads",
+    "name": "Salesforce Leads",
+    "version": 1,
+    "allow_extra_columns": true,
+    "primary_key": [],
+    "case_insensitive_headers": true,
+    "columns": [
+      {"name": "First Name", "type": "STRING", "required": false, "aliases": ["first name", "firstname", "given name", "fname"]},
+      {"name": "Last Name", "type": "STRING", "required": true, "description": "Lead last name (required).", "aliases": ["last name", "lastname", "surname", "family name", "lname"]},
+      {"name": "Company", "type": "STRING", "required": true, "description": "Company/account name (required).", "aliases": ["company", "company name", "account", "organization", "business"]},
+      {"name": "Email", "type": "EMAIL", "required": false, "aliases": ["email", "e-mail", "email address", "mail"]},
+      {"name": "Phone", "type": "PHONE", "required": false, "aliases": ["phone", "telephone", "phone number", "tel"]},
+      {"name": "Title", "type": "STRING", "required": false, "aliases": ["title", "job title", "position", "role"]},
+      {"name": "Website", "type": "URL", "required": false, "aliases": ["website", "url", "web", "site", "domain"]},
+      {"name": "City", "type": "STRING", "required": false, "aliases": ["city", "town"]},
+      {"name": "State", "type": "STRING", "required": false, "aliases": ["state", "province", "region"]},
+      {"name": "Country", "type": "STRING", "required": false, "aliases": ["country", "nation"]},
+      {"name": "Industry", "type": "STRING", "required": false, "aliases": ["industry", "sector", "vertical"]}
+    ]
+  }
+}

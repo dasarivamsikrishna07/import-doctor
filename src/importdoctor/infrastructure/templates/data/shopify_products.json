@@ -1,0 +1,37 @@
+{
+  "template_id": "shopify.products",
+  "system": "Shopify",
+  "object_name": "Products",
+  "category": "eCommerce",
+  "description": "Prepare a product catalog for import into Shopify.",
+  "icon": "🛍️",
+  "doc_url": "https://help.shopify.com/en/manual/products/import-export/using-csv",
+  "metadata": {
+    "version": 1,
+    "vendor": "Shopify",
+    "supported_product_version": "Shopify CSV 2024",
+    "last_updated": "2026-08-01"
+  },
+  "schema": {
+    "format_version": 1,
+    "schema_id": "shopify.products",
+    "name": "Shopify Products",
+    "version": 1,
+    "allow_extra_columns": true,
+    "primary_key": ["Handle"],
+    "case_insensitive_headers": true,
+    "columns": [
+      {"name": "Handle", "type": "STRING", "required": false, "constraints": {"unique": true}, "description": "URL handle; groups variants of a product.", "aliases": ["handle", "slug", "url handle", "product handle"]},
+      {"name": "Title", "type": "STRING", "required": true, "description": "Product title (required).", "aliases": ["title", "name", "product name", "product title"]},
+      {"name": "Body (HTML)", "type": "STRING", "required": false, "aliases": ["body", "description", "body html", "details", "product description"]},
+      {"name": "Vendor", "type": "STRING", "required": false, "aliases": ["vendor", "brand", "manufacturer", "supplier"]},
+      {"name": "Type", "type": "STRING", "required": false, "aliases": ["type", "product type", "category", "product category"]},
+      {"name": "Tags", "type": "STRING", "required": false, "aliases": ["tags", "labels", "keywords"]},
+      {"name": "Published", "type": "BOOLEAN", "required": false, "aliases": ["published", "active", "visible", "is published"]},
+      {"name": "Variant SKU", "type": "STRING", "required": false, "aliases": ["sku", "variant sku", "item number", "product code"]},
+      {"name": "Variant Price", "type": "DECIMAL", "required": false, "aliases": ["price", "variant price", "unit price", "amount"]},
+      {"name": "Variant Inventory Qty", "type": "INTEGER", "required": false, "aliases": ["qty", "quantity", "inventory", "stock", "inventory quantity", "variant inventory qty"]},
+      {"name": "Image Src", "type": "URL", "required": false, "aliases": ["image", "image url", "image src", "photo", "picture"]}
+    ]
+  }
+}

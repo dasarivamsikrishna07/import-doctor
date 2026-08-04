@@ -1,0 +1,36 @@
+{
+  "template_id": "quickbooks.customers",
+  "system": "QuickBooks Online",
+  "object_name": "Customers",
+  "category": "Accounting",
+  "description": "Prepare a customer list for import into QuickBooks Online.",
+  "icon": "📒",
+  "doc_url": "https://quickbooks.intuit.com/learn-support/en-us/help-article/import-export-data/import-customers-quickbooks-online/",
+  "metadata": {
+    "version": 1,
+    "vendor": "Intuit",
+    "supported_product_version": "QuickBooks Online 2024",
+    "last_updated": "2026-08-01"
+  },
+  "schema": {
+    "format_version": 1,
+    "schema_id": "quickbooks.customers",
+    "name": "QuickBooks Online Customers",
+    "version": 1,
+    "allow_extra_columns": true,
+    "primary_key": ["Customer"],
+    "case_insensitive_headers": true,
+    "columns": [
+      {"name": "Customer", "type": "STRING", "required": true, "constraints": {"unique": true, "max_len": 100}, "description": "Customer display name (must be unique).", "aliases": ["customer name", "name", "display name", "company", "company name", "client"]},
+      {"name": "Company Name", "type": "STRING", "required": false, "aliases": ["company", "organization", "organisation", "business name"]},
+      {"name": "Email", "type": "EMAIL", "required": false, "description": "Primary email address.", "aliases": ["email", "e-mail", "email address", "mail"]},
+      {"name": "Phone", "type": "PHONE", "required": false, "description": "Primary phone number.", "aliases": ["phone", "telephone", "phone number", "tel", "contact number"]},
+      {"name": "Mobile", "type": "PHONE", "required": false, "aliases": ["mobile", "cell", "cell phone", "mobile number"]},
+      {"name": "Billing Street", "type": "STRING", "required": false, "aliases": ["billing address", "address", "street", "address line 1", "bill street"]},
+      {"name": "Billing City", "type": "STRING", "required": false, "aliases": ["city", "town", "bill city"]},
+      {"name": "Billing State", "type": "STRING", "required": false, "aliases": ["state", "province", "region", "bill state"]},
+      {"name": "Billing ZIP", "type": "STRING", "required": false, "aliases": ["zip", "zip code", "postal code", "postcode", "bill zip"]},
+      {"name": "Billing Country", "type": "STRING", "required": false, "aliases": ["country", "nation"]}
+    ]
+  }
+}

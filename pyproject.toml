@@ -30,7 +30,7 @@ dev = ["mypy", "ruff", "import-linter", "pytest", "pytest-cov", "pytest-qt", "py
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/importdoctor"]
-artifacts = ["*.qss", "py.typed"]
+artifacts = ["*.qss", "*.json", "py.typed"]
 
 [tool.ruff]
 line-length = 100
