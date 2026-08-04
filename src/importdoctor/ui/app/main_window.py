@@ -19,7 +19,10 @@ from importdoctor.ui.app.command_router import CommandRegistry
 from importdoctor.ui.app.shortcuts import Command, ShortcutManager
 from importdoctor.ui.views.dashboard_view import DashboardView
 from importdoctor.ui.views.data_grid_view import DataGridView
+from importdoctor.ui.views.diff_view import DiffView
 from importdoctor.ui.views.duplicate_review_view import DuplicateReviewView
+from importdoctor.ui.views.mapping_view import MappingView
+from importdoctor.ui.views.quality_dashboard_view import QualityDashboardView
 from importdoctor.ui.views.rule_manager_view import RuleManagerView
 from importdoctor.ui.views.validation_view import ValidationView
 from importdoctor.ui.workers.task_manager import TaskManager
@@ -31,6 +34,14 @@ class MainWindow(QMainWindow):
     openRequested = Signal()  # user asked to open a file (controller shows the picker)
     openPathRequested = Signal(str)  # user activated a specific recent path
     exportRequested = Signal()  # user asked to export the (cleaned) data
+    exportReportRequested = Signal()  # File -> Export report (controller generates it)
+    saveSessionRequested = Signal()  # File -> Save session
+    openSessionRequested = Signal()  # File -> Open session
+    undoRequested = Signal()  # Edit -> Undo (controller reverts the last fix)
+    redoRequested = Signal()  # Edit -> Redo (controller re-applies the last undone fix)
+    findDuplicatesRequested = Signal()  # Tools -> Find duplicates (controller runs detection)
+    prepareForSystemRequested = Signal()  # Tools -> Prepare for system (template picker)
+    normalizeHeadersRequested = Signal()  # Tools -> Normalize headers
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -48,12 +59,18 @@ class MainWindow(QMainWindow):
         self._dashboard = DashboardView(self)
         self._data_grid = DataGridView(self)
         self._validation = ValidationView(self)
+        self._diff = DiffView(self)
+        self._mapping = MappingView(self)
+        self._quality = QualityDashboardView(self)
         self._duplicates = DuplicateReviewView(self)
         self._rules = RuleManagerView(self)
         self._screens: dict[str, QWidget] = {
             "dashboard": self._dashboard,
             "data": self._data_grid,
             "validation": self._validation,
+            "quality": self._quality,
+            "diff": self._diff,
+            "mapping": self._mapping,
             "duplicates": self._duplicates,
             "rules": self._rules,
         }
@@ -76,6 +93,26 @@ class MainWindow(QMainWindow):
     @property
     def validation(self) -> ValidationView:
         return self._validation
+
+    @property
+    def diff_view(self) -> DiffView:
+        return self._diff
+
+    @property
+    def duplicates_view(self) -> DuplicateReviewView:
+        return self._duplicates
+
+    @property
+    def rules_view(self) -> RuleManagerView:
+        return self._rules
+
+    @property
+    def mapping_view(self) -> MappingView:
+        return self._mapping
+
+    @property
+    def quality_view(self) -> QualityDashboardView:
+        return self._quality
 
     # --- accessors ---------------------------------------------------------------------------
 
@@ -101,6 +138,11 @@ class MainWindow(QMainWindow):
         if widget is not None:
             self._stack.setCurrentWidget(widget)
 
+    def set_undo_redo_enabled(self, can_undo: bool, can_redo: bool) -> None:
+        """Reflect the fix history's availability in the Edit menu."""
+        self._undo_action.setEnabled(can_undo)
+        self._redo_action.setEnabled(can_redo)
+
     def show_dashboard(self) -> None:
         """Switch to the dashboard."""
         self.show_screen("dashboard")
@@ -117,21 +159,61 @@ class MainWindow(QMainWindow):
         import_action.triggered.connect(self.openRequested)
         file_menu.addAction(import_action)
         file_menu.addSeparator()
+        open_session_action = QAction("Open &session…", self)
+        open_session_action.setShortcut("Ctrl+Shift+O")
+        open_session_action.triggered.connect(self.openSessionRequested)
+        file_menu.addAction(open_session_action)
+        save_session_action = QAction("&Save session…", self)
+        save_session_action.setShortcut("Ctrl+S")
+        save_session_action.triggered.connect(self.saveSessionRequested)
+        file_menu.addAction(save_session_action)
+        file_menu.addSeparator()
         export_action = QAction("&Export cleaned data…", self)
         export_action.setShortcut("Ctrl+E")
         export_action.triggered.connect(self.exportRequested)
         file_menu.addAction(export_action)
+        report_action = QAction("Export &report…", self)
+        report_action.setShortcut("Ctrl+R")
+        report_action.triggered.connect(self.exportReportRequested)
+        file_menu.addAction(report_action)
         file_menu.addSeparator()
         quit_action = QAction("&Quit", self)
         quit_action.setShortcut("Ctrl+Q")
         quit_action.triggered.connect(self.close)
         file_menu.addAction(quit_action)
 
+        edit_menu = self.menuBar().addMenu("&Edit")
+        self._undo_action = QAction("&Undo", self)
+        self._undo_action.setShortcut("Ctrl+Z")
+        self._undo_action.setEnabled(False)
+        self._undo_action.triggered.connect(self.undoRequested)
+        edit_menu.addAction(self._undo_action)
+        self._redo_action = QAction("&Redo", self)
+        self._redo_action.setShortcut("Ctrl+Y")
+        self._redo_action.setEnabled(False)
+        self._redo_action.triggered.connect(self.redoRequested)
+        edit_menu.addAction(self._redo_action)
+
+        tools_menu = self.menuBar().addMenu("&Tools")
+        prepare_action = QAction("&Prepare for system…", self)
+        prepare_action.setShortcut("Ctrl+Shift+T")
+        prepare_action.triggered.connect(self.prepareForSystemRequested)
+        tools_menu.addAction(prepare_action)
+        dedup_action = QAction("Find &duplicates", self)
+        dedup_action.setShortcut("Ctrl+D")
+        dedup_action.triggered.connect(self.findDuplicatesRequested)
+        tools_menu.addAction(dedup_action)
+        headers_action = QAction("&Normalize headers", self)
+        headers_action.triggered.connect(self.normalizeHeadersRequested)
+        tools_menu.addAction(headers_action)
+
         view_menu = self.menuBar().addMenu("&View")
         for name, label in (
             ("dashboard", "&Dashboard"),
             ("data", "&Data"),
             ("validation", "&Validation"),
+            ("quality", "&Quality"),
+            ("diff", "Di&ff"),
             ("duplicates", "D&uplicates"),
             ("rules", "&Rules"),
         ):
@@ -143,12 +225,39 @@ class MainWindow(QMainWindow):
         for name, label in (
             ("dashboard", "Go to Dashboard"),
             ("validation", "Go to Validation"),
+            ("quality", "Go to Quality"),
+            ("diff", "Go to Diff"),
             ("duplicates", "Go to Duplicates"),
             ("rules", "Go to Rules"),
         ):
             self._commands.register(
                 Command(f"view.{name}", label, "", partial(self.show_screen, name))
             )
+        self._commands.register(
+            Command("tools.dedup", "Find duplicates", "Ctrl+D", self.findDuplicatesRequested.emit)
+        )
+        self._commands.register(
+            Command(
+                "tools.prepare",
+                "Prepare for system",
+                "Ctrl+Shift+T",
+                self.prepareForSystemRequested.emit,
+            )
+        )
+        self._commands.register(
+            Command("file.report", "Export report", "Ctrl+R", self.exportReportRequested.emit)
+        )
+        self._commands.register(
+            Command("file.save_session", "Save session", "Ctrl+S", self.saveSessionRequested.emit)
+        )
+        self._commands.register(
+            Command(
+                "file.open_session",
+                "Open session",
+                "Ctrl+Shift+O",
+                self.openSessionRequested.emit,
+            )
+        )
         self._shortcuts.register(
             Command("palette.open", "Command Palette", "Ctrl+Shift+P", self._open_palette)
         )

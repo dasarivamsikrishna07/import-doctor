@@ -15,16 +15,24 @@ from pathlib import Path
 
 from importdoctor.application.config.migrations import migrate
 from importdoctor.application.config.settings import Settings
+from importdoctor.application.reporting.markdown_report_renderer import MarkdownReportRenderer
+from importdoctor.application.reporting.report_service import ReportService
+from importdoctor.application.services.duplicate_service import DuplicateService
 from importdoctor.application.services.export_service import ExportService
 from importdoctor.application.services.health_service import HealthService
 from importdoctor.application.services.import_service import ImportService
 from importdoctor.application.services.license_service import LicenseService
+from importdoctor.application.services.normalization_service import NormalizationService
 from importdoctor.application.services.recovery_service import RecoveryService
+from importdoctor.application.services.rule_config_service import RuleConfigService
+from importdoctor.application.services.schema_service import SchemaService
 from importdoctor.application.services.session_service import SessionService
+from importdoctor.application.services.template_service import TemplateService
 from importdoctor.application.services.validation_service import ValidationService
 from importdoctor.constants import APP_NAME
 from importdoctor.domain.ports import RuleRegistry
 from importdoctor.infrastructure.dataset.arrow_dataset import ArrowDatasetFactory
+from importdoctor.infrastructure.duplicates.exact_detector import ExactDuplicateDetector
 from importdoctor.infrastructure.logging.file_logger import RotatingFileLogger, build_file_logger
 from importdoctor.infrastructure.persistence.app_lock import AppLock
 from importdoctor.infrastructure.persistence.config_store import FileConfigStore
@@ -38,6 +46,8 @@ from importdoctor.infrastructure.registry import (
     build_default_registry,
     discover_installed,
 )
+from importdoctor.infrastructure.reporting.report_writer import AtomicReportWriter
+from importdoctor.infrastructure.templates.builtin_catalog import BuiltinTemplateCatalog
 
 
 @dataclass
@@ -53,6 +63,11 @@ class Services:
     validation: ValidationService
     health: HealthService
     export: ExportService
+    duplicates: DuplicateService
+    reports: ReportService
+    rule_config: RuleConfigService
+    templates: TemplateService
+    normalization: NormalizationService
     sessions: SessionService
     recovery: RecoveryService
     licenses: LicenseService
@@ -80,6 +95,11 @@ def build_services(*, data_dir: str | Path, log_dir: str | Path) -> Services:
     validation = ValidationService(registry)
     health = HealthService(config)
     export = ExportService(registry)
+    duplicates = DuplicateService(ExactDuplicateDetector())
+    reports = ReportService([MarkdownReportRenderer()], AtomicReportWriter())
+    rule_config = RuleConfigService(registry, settings)
+    normalization = NormalizationService()
+    templates = TemplateService(BuiltinTemplateCatalog(), SchemaService(), normalization)
 
     store = FileSessionStore(data)
     sessions = SessionService(store, imports, source_hasher=compute_sha256)
@@ -100,6 +120,11 @@ def build_services(*, data_dir: str | Path, log_dir: str | Path) -> Services:
         validation=validation,
         health=health,
         export=export,
+        duplicates=duplicates,
+        reports=reports,
+        rule_config=rule_config,
+        templates=templates,
+        normalization=normalization,
         sessions=sessions,
         recovery=recovery,
         licenses=licenses,
@@ -126,6 +151,16 @@ def warm_up(services: Services) -> None:
         services.logger.warning("warmup.failed", error=str(exc))
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def resolve_app_version() -> str:
+    """Best-effort installed package version (for report provenance); ``0.0.0`` if unknown."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        return version("importdoctor")
+    except PackageNotFoundError:
+        return "0.0.0"
 
 
 def default_data_dir() -> Path:
@@ -164,18 +199,43 @@ def run(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - launche
         window=window,
         data_grid=window.data_grid,
         validation_view=window.validation,
+        diff_view=window.diff_view,
+        duplicate_review=window.duplicates_view,
+        rule_manager=window.rules_view,
+        mapping_view=window.mapping_view,
+        quality_view=window.quality_view,
         imports=services.imports,
         validation=services.validation,
         health=services.health,
         export=services.export,
+        duplicates=services.duplicates,
+        reports=services.reports,
+        rule_config=services.rule_config,
+        sessions=services.sessions,
+        recovery=services.recovery,
+        templates=services.templates,
+        normalization=services.normalization,
         registry=services.registry,
         tasks=window.tasks,
         navigate=window.show_screen,
+        app_version=resolve_app_version(),
         auto_validate=services.settings.validate_on_open,
     )
     window.openRequested.connect(lambda: controller.prompt_open())
     window.openPathRequested.connect(controller.prompt_open)
     window.exportRequested.connect(controller.prompt_export)
+    window.exportReportRequested.connect(controller.prompt_export_report)
+    window.undoRequested.connect(controller.undo)
+    window.redoRequested.connect(controller.redo)
+    window.findDuplicatesRequested.connect(controller.detect_duplicates)
+    window.prepareForSystemRequested.connect(controller.prompt_choose_template)
+    window.normalizeHeadersRequested.connect(controller.normalize_headers)
+    window.saveSessionRequested.connect(controller.prompt_save_session)
+    window.openSessionRequested.connect(controller.prompt_open_session)
+    controller.undoRedoChanged.connect(window.set_undo_redo_enabled)
+    controller.sessionSaved.connect(
+        lambda _p: window.dashboard.set_recent(list(services.sessions.recent()))
+    )
     controller.statusChanged.connect(window.statusBar().showMessage)
 
     recovery_status = services.recovery.poll()
@@ -188,9 +248,13 @@ def run(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - launche
     if self_check:
         # Packaged-build smoke test: construction + theme + wiring all succeeded; exit cleanly.
         window.close()
+        services.recovery.finish()
         services.logger.close()
         return 0
+    if recovery_status.recoverable:
+        controller.offer_recovery(recovery_status)  # prompt to restore prior-crash work
     try:
         return app.exec()
     finally:
+        controller.finish_recovery()  # clean exit: drop recovery artifacts + release the lock
         services.logger.close()
