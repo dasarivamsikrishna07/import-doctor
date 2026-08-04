@@ -1,0 +1,102 @@
+"""``QualityDashboardView``: a professional summary of dataset quality (Task 6).
+
+Renders a :class:`QualitySummary` — overall health + band, a Ready-for-import chip, and a metrics
+grid (errors/warnings/info, duplicates, missing required, invalid formats, normalization
+opportunities, rows). Pure view: the controller computes the summary from existing results and calls
+:meth:`set_summary`; nothing is validated or counted here.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QVBoxLayout,
+    QWidget,
+)
+
+from importdoctor.application.quality.summary import QualitySummary
+
+# metric key -> display label, laid out in reading order.
+_METRICS: tuple[tuple[str, str], ...] = (
+    ("errors", "Errors"),
+    ("warnings", "Warnings"),
+    ("infos", "Info"),
+    ("duplicates", "Duplicate rows"),
+    ("missing_required", "Missing required"),
+    ("invalid_formats", "Invalid formats"),
+    ("normalization_opportunities", "Normalization opportunities"),
+    ("total_issues", "Total issues"),
+    ("total_rows", "Rows"),
+)
+
+
+class QualityDashboardView(QWidget):
+    """Displays a :class:`QualitySummary`."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("QualityDashboard")
+        layout = QVBoxLayout(self)
+
+        layout.addWidget(QLabel("<h2>Dataset Quality</h2>", self))
+
+        top = QHBoxLayout()
+        self._score = QLabel("N/A", self)
+        self._score.setObjectName("QualityScore")
+        self._score.setStyleSheet("font-size: 40px; font-weight: bold;")
+        self._band = QLabel("", self)
+        self._ready = QLabel("— No target system", self)
+        self._ready.setObjectName("ReadyChip")
+        top.addWidget(self._score)
+        top.addWidget(self._band)
+        top.addStretch(1)
+        top.addWidget(self._ready)
+        layout.addLayout(top)
+
+        grid = QGridLayout()
+        self._values: dict[str, QLabel] = {}
+        for row, (key, label) in enumerate(_METRICS):
+            name = QLabel(label, self)
+            value = QLabel("0", self)
+            value.setObjectName(f"metric_{key}")
+            value.setAlignment(Qt.AlignmentFlag.AlignRight)
+            grid.addWidget(name, row, 0)
+            grid.addWidget(value, row, 1)
+            self._values[key] = value
+        layout.addLayout(grid)
+        layout.addStretch(1)
+
+    def set_summary(self, summary: QualitySummary) -> None:
+        """Update every metric from ``summary`` (called live after each run)."""
+        self._score.setText("N/A" if summary.overall is None else f"{summary.overall:.0f}")
+        self._band.setText(summary.band)
+        self._ready.setText(_ready_text(summary.ready))
+        counts = {
+            "errors": summary.errors,
+            "warnings": summary.warnings,
+            "infos": summary.infos,
+            "duplicates": summary.duplicates,
+            "missing_required": summary.missing_required,
+            "invalid_formats": summary.invalid_formats,
+            "normalization_opportunities": summary.normalization_opportunities,
+            "total_issues": summary.total_issues,
+            "total_rows": summary.total_rows,
+        }
+        for key, value in counts.items():
+            self._values[key].setText(f"{value:,}")
+
+    def value_of(self, key: str) -> str:
+        """The displayed text for a metric (for tests)."""
+        return self._values[key].text()
+
+    def ready_text(self) -> str:
+        return self._ready.text()
+
+
+def _ready_text(ready: bool | None) -> str:
+    if ready is None:
+        return "— No target system"
+    return "✓ Ready for import" if ready else "⚠ Not ready for import"
