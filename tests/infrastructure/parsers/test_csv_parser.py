@@ -121,3 +121,40 @@ def test_progress_callback_reports_completion(tmp_path: Path) -> None:
     sink = ArrowDatasetFactory().new_sink()
     CsvParser().parse(str(file), ParseOptions(), sink, NeverCancel(), on_progress=seen.append)
     assert seen[-1] == 100
+
+
+def test_non_ascii_beyond_sniff_budget_still_parses(tmp_path: Path) -> None:
+    """A file that is ASCII for longer than the sniff budget, then isn't, must still open.
+
+    Regression: detection saw an all-ASCII prefix, reported "ascii", and the full read then
+    raised UnicodeDecodeError on the first accented byte — which is what real municipal
+    exports look like (plain ASCII for megabytes, then an accented street name).
+    """
+    from importdoctor.constants import SNIFF_BUDGET_BYTES
+
+    rows = ["name,city"]
+    size = len(rows[0]) + 1
+    while size <= SNIFF_BUDGET_BYTES:
+        rows.append("alice,boston")
+        size += len(rows[-1]) + 1
+    rows.append("josé,montréal")
+
+    path = _write(tmp_path / "late_utf8.csv", "\n".join(rows) + "\n")
+    result = _parse(path)
+
+    assert result.dataset.n_rows() == len(rows) - 1
+    assert result.dataset.get(result.dataset.n_rows() - 1, "name") == "josé"
+
+
+def test_sniff_does_not_read_the_whole_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sniffing must read only the budget, never slurp the file (bounded memory, rule 12)."""
+
+    def _forbidden(self: Path) -> bytes:
+        raise AssertionError("sniff must not read the entire file into memory")
+
+    path = _write(tmp_path / "sniff.csv", "name,city\nalice,boston\n")
+    monkeypatch.setattr(Path, "read_bytes", _forbidden)
+
+    assert CsvParser().sniff(str(path)).format_id == "csv"

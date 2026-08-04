@@ -55,3 +55,14 @@ def test_parse_rows_respects_limit() -> None:
     text = "\n".join(f"a{i},b{i}" for i in range(100))
     rows = detection.parse_rows(text, ",", limit=5)
     assert len(rows) == 5
+
+
+def test_ascii_sample_widens_to_utf8() -> None:
+    """An all-ASCII sample must not pin the file to the ascii codec.
+
+    ``detect_encoding`` only ever sees the first SNIFF_BUDGET_BYTES. Real exports stay ASCII
+    for megabytes and then hit an accented name, so committing to "ascii" makes the full read
+    raise UnicodeDecodeError. ASCII is a strict subset of UTF-8, so widening is always safe.
+    """
+    encoding, _ = detection.detect_encoding(b"name,city\nalice,boston\nbob,denver\n")
+    assert encoding == "utf-8"
