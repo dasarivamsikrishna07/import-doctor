@@ -4,8 +4,11 @@ Subclasses :class:`StreamingParser` so it shares the common lifecycle (chunking,
 cancellation, statistics, ``ParseResult``); only the pyarrow-based reading is CSV-specific.
 Encoding/dialect/header detection comes from :mod:`importdoctor.infrastructure.parsers.detection`.
 
-NOTE (deferred): the pandas per-row-recovery fallback (``docs/03-engine/09-parsers.md`` §7.2)
-is not yet implemented; a malformed row raises ``ParseError`` regardless of ``on_bad_row``.
+When pyarrow rejects the input mid-stream — a ragged row, or a column it inferred as null from
+an all-empty first block that turns out to hold values later — reading falls back to pandas
+(``docs/03-engine/09-parsers.md`` §7.2) rather than refusing the file. Per §9 a recoverable
+problem becomes an ``Issue`` on a usable ``ParseResult``: the product's job is to show and fix
+dirty data, not to reject it.
 """
 
 from __future__ import annotations
@@ -14,13 +17,16 @@ import dataclasses
 from collections.abc import Iterator
 from pathlib import Path
 
+import pandas as pd
 import pyarrow as pa
 import pyarrow.csv as pacsv
+from pandas.errors import ParserError as PandasParserError
 
 from importdoctor.constants import SNIFF_BUDGET_BYTES
 from importdoctor.domain.errors import ParseError
+from importdoctor.domain.models.issue import Issue, Location, LocationScope, Severity
 from importdoctor.domain.models.parsing import SniffResult
-from importdoctor.domain.models.session import ParseOptions
+from importdoctor.domain.models.session import BadRowPolicy, ParseOptions
 from importdoctor.domain.ports import CancellationToken
 from importdoctor.infrastructure.dataset.arrow_dataset import to_cell_value
 from importdoctor.infrastructure.parsers import detection
@@ -34,6 +40,13 @@ from importdoctor.infrastructure.parsers.base import (
 
 _PREVIEW_ROWS = 10
 _SNIFF_ROWS = 20
+
+
+def _chunk_len(chunk: ChunkData) -> int:
+    """Row count of a column-wise chunk (0 when it has no columns)."""
+    for values in chunk.values():
+        return len(values)
+    return 0
 
 
 class CsvParser(StreamingParser):
@@ -86,12 +99,14 @@ class CsvParser(StreamingParser):
                 total_rows=0,
                 issues=[empty_input_issue(self.format_id)],
             )
+        issues: list[Issue] = []
         reader = self._open(path, options, encoding)
         names = list(reader.schema.names)
         return ParsePlan(
             columns=column_specs(names),
-            batches=self._batches(reader, names),
+            batches=self._batches(path, options, encoding, reader, names, issues),
             encoding_used=encoding,
+            issues=issues,
         )
 
     def _open(self, path: str, options: ParseOptions, encoding: str) -> pacsv.CSVStreamingReader:
@@ -125,18 +140,134 @@ class CsvParser(StreamingParser):
                 detail=str(exc),
             ) from exc
 
-    def _batches(self, reader: pacsv.CSVStreamingReader, names: list[str]) -> Iterator[ChunkData]:
-        while True:
-            try:
-                batch = reader.read_next_batch()
-            except StopIteration:
-                return
-            except pa.ArrowInvalid as exc:  # pragma: no cover - pyarrow validates at open()
+    def _batches(
+        self,
+        path: str,
+        options: ParseOptions,
+        encoding: str,
+        reader: pacsv.CSVStreamingReader,
+        names: list[str],
+        issues: list[Issue],
+    ) -> Iterator[ChunkData]:
+        """Stream pyarrow batches, handing off to pandas if pyarrow rejects the input.
+
+        pyarrow infers column types from the first block only, so a column that is empty early
+        and populated later raises mid-stream — the file is fine, the inference is not. Rather
+        than refuse it (spec §9), continue from the row we reached using pandas with everything
+        read as text.
+        """
+        emitted = 0
+        try:
+            while True:
+                try:
+                    batch = reader.read_next_batch()
+                except StopIteration:
+                    return
+                emitted += batch.num_rows
+                yield {
+                    name: [to_cell_value(value) for value in batch.column(i).to_pylist()]
+                    for i, name in enumerate(names)
+                }
+        except pa.ArrowInvalid as exc:
+            if options.on_bad_row is BadRowPolicy.FAIL:
                 raise ParseError(
-                    "The file contains a malformed row that could not be read.",
+                    "The file contains a row that could not be read.",
                     detail=str(exc),
                 ) from exc
-            yield {
-                name: [to_cell_value(value) for value in batch.column(i).to_pylist()]
-                for i, name in enumerate(names)
-            }
+            issues.append(
+                Issue(
+                    rule_id="parser.csv.fallback-engaged",
+                    severity=Severity.WARNING,
+                    message=(
+                        "This file needed a more forgiving reader; the remaining columns were "
+                        "read as text."
+                    ),
+                    location=Location(LocationScope.DATASET),
+                )
+            )
+            yield from self._pandas_batches(path, options, encoding, names, emitted, issues)
+
+    def _pandas_batches(
+        self,
+        path: str,
+        options: ParseOptions,
+        encoding: str,
+        names: list[str],
+        already_emitted: int,
+        issues: list[Issue],
+    ) -> Iterator[ChunkData]:
+        """Resume the read with pandas, skipping the rows pyarrow already delivered.
+
+        Two tiers: the fast C engine first, and only if *that* trips over a ragged row does the
+        slower python engine take over, which is the one that can report a bad line's number.
+        """
+        if options.on_bad_row is BadRowPolicy.SKIP:
+            yield from self._read_with_pandas(
+                path, options, encoding, names, already_emitted, on_bad_lines="skip"
+            )
+            return
+
+        # RECORD_ISSUE: try the fast C engine first and only pay for the python engine — the
+        # only one that can hand us the offending line — if a ragged row actually shows up.
+        emitted = already_emitted
+        try:
+            for chunk in self._read_with_pandas(
+                path, options, encoding, names, emitted, on_bad_lines="error"
+            ):
+                emitted += _chunk_len(chunk)
+                yield chunk
+            return
+        except PandasParserError as exc:
+            if options.on_bad_row is BadRowPolicy.FAIL:
+                raise ParseError(
+                    "The file contains a row that could not be read.",
+                    detail=str(exc),
+                ) from exc
+
+        def record_bad_row(bad: list[str]) -> None:
+            issues.append(
+                Issue(
+                    rule_id="parser.csv.malformed-row",
+                    severity=Severity.WARNING,
+                    message=(
+                        f"A row had {len(bad)} fields and could not be lined up; it was skipped."
+                    ),
+                    location=Location(LocationScope.DATASET),
+                )
+            )
+
+        yield from self._read_with_pandas(
+            path, options, encoding, names, emitted, on_bad_lines=record_bad_row
+        )
+
+    def _read_with_pandas(
+        self,
+        path: str,
+        options: ParseOptions,
+        encoding: str,
+        names: list[str],
+        skip_data_rows: int,
+        *,
+        on_bad_lines: object,
+    ) -> Iterator[ChunkData]:
+        """Yield column-wise chunks from ``pandas.read_csv``, everything read as text."""
+        kwargs: dict[str, object] = {
+            "encoding": encoding,
+            "sep": options.delimiter or ",",
+            "quotechar": options.quote_char or '"',
+            "doublequote": options.doublequote,
+            "escapechar": options.escape_char or None,
+            "dtype": str,
+            "keep_default_na": False,
+            "na_values": list(options.null_tokens),
+            "chunksize": options.chunk_rows,
+            "names": names,
+            "header": None,
+            # pyarrow already consumed the header plus ``skip_data_rows`` data rows.
+            "skiprows": (1 if options.has_header is not False else 0) + skip_data_rows,
+            "on_bad_lines": on_bad_lines,
+        }
+        if callable(on_bad_lines):
+            kwargs["engine"] = "python"  # required for a callable bad-line handler
+        for frame in pd.read_csv(path, **kwargs):
+            yield {name: [to_cell_value(value) for value in frame[name].tolist()] for name in names}
