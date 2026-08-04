@@ -141,17 +141,22 @@ def test_open_failure_raises_error(qtbot) -> None:
     assert "nope" in blocker.args[0]
 
 
-def test_export_invokes_service(qtbot) -> None:
+def test_export_invokes_service(qtbot, monkeypatch) -> None:
+    from PySide6.QtWidgets import QMessageBox
+
     from importdoctor.domain.models.export import ExportOptions
+
+    # The success confirmation is modal; stub it so the test doesn't block.
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: None)
 
     controller, _grid, _validation, _nav, export = _make(qtbot, auto_validate=False)
     with qtbot.waitSignal(controller.statusChanged, timeout=3000):
         controller.open("/data/people.csv")
     qtbot.waitUntil(lambda: controller._dataset is not None, timeout=3000)
-    with qtbot.waitSignal(controller.statusChanged, timeout=3000):
+    with qtbot.waitSignal(controller.exported, timeout=3000) as blocker:
         controller.export("/out/clean.csv", ExportOptions(format_id="csv", overwrite=True))
-    qtbot.waitUntil(lambda: bool(export.calls), timeout=3000)
     assert export.calls == [("/out/clean.csv", "csv")]
+    assert blocker.args == ["/out/clean.csv"]
 
 
 def test_validate_without_dataset_is_noop(qtbot) -> None:

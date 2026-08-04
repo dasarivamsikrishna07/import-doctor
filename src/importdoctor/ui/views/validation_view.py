@@ -9,10 +9,12 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QProgressBar,
+    QPushButton,
     QVBoxLayout,
     QWidget,
 )
@@ -25,6 +27,8 @@ from importdoctor.ui.views.issue_explorer_view import IssueExplorerView
 
 class ValidationView(QWidget):
     """The validation screen: progress/stats, the health panel, and the issue explorer."""
+
+    exportRequested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -45,6 +49,15 @@ class ValidationView(QWidget):
         body.addWidget(self._explorer, 3)
         body.addWidget(self._health, 1)
         layout.addLayout(body, 1)
+
+        # Bottom bar: the obvious "get my cleaned file" action after fixing.
+        footer = QHBoxLayout()
+        self._export = QPushButton("Export cleaned data…", self)
+        self._export.setToolTip("Save the current (fixed) data to a new file")
+        self._export.clicked.connect(self.exportRequested)
+        footer.addStretch(1)
+        footer.addWidget(self._export)
+        layout.addLayout(footer)
 
     @property
     def explorer(self) -> IssueExplorerView:

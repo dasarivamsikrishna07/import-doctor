@@ -13,7 +13,7 @@ from collections.abc import Callable
 from typing import cast
 
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtWidgets import QFileDialog, QWidget
+from PySide6.QtWidgets import QFileDialog, QMessageBox, QWidget
 
 from importdoctor.application.engine.rule_engine import ValidationReport
 from importdoctor.application.services.export_service import ExportService
@@ -40,6 +40,7 @@ class WorkspaceController(QObject):
 
     statusChanged = Signal(str)
     errorRaised = Signal(str)
+    exported = Signal(str)  # destination path, after a successful export
 
     def __init__(
         self,
@@ -82,6 +83,7 @@ class WorkspaceController(QObject):
         self._data_grid.validateRequested.connect(self.validate)
         self._data_grid.exportRequested.connect(self.prompt_export)
         self._validation_view.explorer.fixAllRequested.connect(self.fix_all)
+        self._validation_view.exportRequested.connect(self.prompt_export)
 
     # --- open / import -----------------------------------------------------------------------
 
@@ -179,8 +181,17 @@ class WorkspaceController(QObject):
         self._tasks.submit(
             worker,
             kind="export",
-            on_finished=lambda _r: self.statusChanged.emit("Export complete"),
+            on_finished=lambda _r: self._on_exported(path),
             on_failed=self._on_failed,
+        )
+
+    def _on_exported(self, path: str) -> None:
+        self.exported.emit(path)
+        self.statusChanged.emit(f"Saved cleaned data to {path}")
+        QMessageBox.information(
+            self._window,
+            "Export complete",
+            f"Your cleaned data was saved to:\n\n{path}",
         )
 
     def prompt_export(self) -> None:

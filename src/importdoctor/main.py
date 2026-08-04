@@ -175,6 +175,7 @@ def run(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - launche
     )
     window.openRequested.connect(lambda: controller.prompt_open())
     window.openPathRequested.connect(controller.prompt_open)
+    window.exportRequested.connect(controller.prompt_export)
     controller.statusChanged.connect(window.statusBar().showMessage)
 
     recovery_status = services.recovery.poll()

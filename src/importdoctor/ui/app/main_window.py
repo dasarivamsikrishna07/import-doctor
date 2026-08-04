@@ -30,6 +30,7 @@ class MainWindow(QMainWindow):
 
     openRequested = Signal()  # user asked to open a file (controller shows the picker)
     openPathRequested = Signal(str)  # user activated a specific recent path
+    exportRequested = Signal()  # user asked to export the (cleaned) data
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -115,6 +116,11 @@ class MainWindow(QMainWindow):
         import_action = QAction("&Import data…", self)
         import_action.triggered.connect(self.openRequested)
         file_menu.addAction(import_action)
+        file_menu.addSeparator()
+        export_action = QAction("&Export cleaned data…", self)
+        export_action.setShortcut("Ctrl+E")
+        export_action.triggered.connect(self.exportRequested)
+        file_menu.addAction(export_action)
         file_menu.addSeparator()
         quit_action = QAction("&Quit", self)
         quit_action.setShortcut("Ctrl+Q")

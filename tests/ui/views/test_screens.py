@@ -162,3 +162,10 @@ def test_diff_view_undo_signal(qtbot) -> None:
     view.set_undo_redo_enabled(can_undo=True, can_redo=True)
     with qtbot.waitSignal(view.undoRequested, timeout=1000):
         view._undo.click()
+
+
+def test_validation_view_export_button(qtbot) -> None:
+    view = ValidationView()
+    qtbot.addWidget(view)
+    with qtbot.waitSignal(view.exportRequested, timeout=1000):
+        view._export.click()
