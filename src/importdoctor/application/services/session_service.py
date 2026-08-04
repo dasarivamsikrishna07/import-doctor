@@ -13,6 +13,7 @@ See ``docs/02-architecture/09-session-management.md`` §3/§5.
 
 from __future__ import annotations
 
+import os
 import uuid
 from collections.abc import Callable, Sequence
 
@@ -79,6 +80,23 @@ class SessionService:
             active_profile=active_profile,
             fix_journal=list(fix_journal),
             view_state=view_state or ViewState(),
+        )
+
+    def describe_source(self, path: str, format_id: str, *, with_hash: bool = True) -> SourceRef:
+        """Build a :class:`SourceRef` for ``path`` (size/mtime + optional integrity hash).
+
+        ``with_hash=False`` skips the (potentially expensive) SHA-256 — used for the crash-recovery
+        baseline written on every open, where hashing on the UI thread would stall large files.
+        """
+        stat = os.stat(path)
+        hasher = self._hasher if with_hash else None
+        return SourceRef(
+            path=str(path),
+            size_bytes=stat.st_size,
+            mtime=stat.st_mtime,
+            format=format_id,
+            sha256=hasher(path) if hasher is not None else "",
+            display_name=os.path.basename(path),
         )
 
     def save(self, session: Session, path: str) -> None:

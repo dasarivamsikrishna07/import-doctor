@@ -44,7 +44,9 @@ class _FakeReport:
 
 
 class _FakeValidationService:
-    def validate(self, dataset, cancel=None, on_batch=None, params_by_rule=None):
+    def validate(
+        self, dataset, cancel=None, on_batch=None, params_by_rule=None, enabled_rule_ids=None
+    ):
         issue = Issue("r", Severity.WARNING, "w", Location(LocationScope.CELL, 0, "name"))
         if on_batch is not None:
             on_batch([issue])

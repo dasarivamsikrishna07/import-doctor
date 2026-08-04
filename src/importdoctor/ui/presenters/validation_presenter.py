@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection, Mapping
+
 from PySide6.QtCore import QObject, Signal
 
 from importdoctor.application.services.validation_service import ValidationService
@@ -24,9 +26,14 @@ class ValidationPresenter(QObject):
         self._service = service
         self._tasks = tasks
 
-    def validate(self, dataset: Dataset) -> TaskHandle:
+    def validate(
+        self,
+        dataset: Dataset,
+        params_by_rule: Mapping[str, Mapping[str, object]] | None = None,
+        enabled_rule_ids: Collection[str] | None = None,
+    ) -> TaskHandle:
         """Start validating ``dataset``; issue batches stream via :attr:`issuesBatch`."""
-        worker = ValidateWorker(self._service, dataset)
+        worker = ValidateWorker(self._service, dataset, params_by_rule, enabled_rule_ids)
         return self._tasks.submit(
             worker,
             kind="validate",

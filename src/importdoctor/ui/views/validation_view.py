@@ -29,6 +29,7 @@ class ValidationView(QWidget):
     """The validation screen: progress/stats, the health panel, and the issue explorer."""
 
     exportRequested = Signal()
+    adjustMappingRequested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -43,6 +44,13 @@ class ValidationView(QWidget):
         header.addWidget(self._progress, 1)
         layout.addLayout(header)
 
+        # Readiness banner for "Prepare for system" (hidden until a preparation runs).
+        self._readiness = QLabel("", self)
+        self._readiness.setObjectName("ReadinessBanner")
+        self._readiness.setWordWrap(True)
+        self._readiness.setVisible(False)
+        layout.addWidget(self._readiness)
+
         body = QHBoxLayout()
         self._explorer = IssueExplorerView(self)
         self._health = HealthPanel(self)
@@ -52,9 +60,13 @@ class ValidationView(QWidget):
 
         # Bottom bar: the obvious "get my cleaned file" action after fixing.
         footer = QHBoxLayout()
+        self._adjust_mapping = QPushButton("Adjust mapping…", self)
+        self._adjust_mapping.setToolTip("Edit how your columns map to the target system")
+        self._adjust_mapping.clicked.connect(self.adjustMappingRequested)
         self._export = QPushButton("Export cleaned data…", self)
         self._export.setToolTip("Save the current (fixed) data to a new file")
         self._export.clicked.connect(self.exportRequested)
+        footer.addWidget(self._adjust_mapping)
         footer.addStretch(1)
         footer.addWidget(self._export)
         layout.addLayout(footer)
@@ -68,6 +80,12 @@ class ValidationView(QWidget):
         self._explorer.set_issues([])
         self._progress.setValue(0)
         self._status.setText("Validating…")
+        self._readiness.setVisible(False)
+
+    def show_readiness(self, text: str) -> None:
+        """Show the 'Ready for import' / blockers banner (used after Prepare for system)."""
+        self._readiness.setText(text)
+        self._readiness.setVisible(True)
 
     def on_progress(self, percent: int) -> None:
         self._progress.setValue(percent)

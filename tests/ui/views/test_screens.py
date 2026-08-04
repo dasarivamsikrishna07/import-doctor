@@ -6,6 +6,7 @@ from importdoctor.application.services.duplicate_service import (
     DuplicateReport,
     DuplicateStats,
 )
+from importdoctor.application.services.rule_config_service import RuleView
 from importdoctor.domain.models.duplicates import (
     DuplicateGroup,
     DuplicateMember,
@@ -20,7 +21,6 @@ from importdoctor.domain.models.issue import (
     LocationScope,
     Severity,
 )
-from importdoctor.domain.rules.base import RuleMetadata, RuleScope
 from importdoctor.ui.views.diff_view import DiffView
 from importdoctor.ui.views.duplicate_review_view import DuplicateReviewView
 from importdoctor.ui.views.issue_explorer_view import IssueExplorerView
@@ -110,35 +110,34 @@ def test_duplicate_review_empty(qtbot) -> None:
 # --- Rule Manager ---
 
 
-def _meta(rule_id: str, enabled: bool = True) -> RuleMetadata:
-    return RuleMetadata(
+def _rule_view(rule_id: str, enabled: bool = True) -> RuleView:
+    return RuleView(
         rule_id=rule_id,
         title=rule_id,
-        category=RuleScope.CELL,
-        dimension=Dimension.VALIDITY,
-        default_severity=Severity.WARNING,
         description="desc",
-        default_enabled=enabled,
+        severity="warning",
+        dimension="validity",
+        scope="cell",
+        enabled=enabled,
+        has_fixer=False,
+        params=(),
     )
 
 
 def test_rule_manager_lists_and_toggles(qtbot) -> None:
     view = RuleManagerView()
     qtbot.addWidget(view)
-    view.set_rules([_meta("a"), _meta("b", enabled=False)])
+    view.set_rules([_rule_view("a"), _rule_view("b", enabled=False)])
     assert view._tree.topLevelItemCount() == 2
-    from PySide6.QtCore import Qt
-
-    item = view._tree.topLevelItem(0)
-    with qtbot.waitSignal(view.ruleToggled, timeout=1000) as blocker:
-        item.setCheckState(0, Qt.CheckState.Unchecked)
-    assert blocker.args == ["a", False]
+    assert view.disabled_ids() == {"b"}  # b starts disabled
+    view.set_rule_enabled("a", False)
+    assert view.disabled_ids() == {"a", "b"}
 
 
 def test_rule_manager_search_hides(qtbot) -> None:
     view = RuleManagerView()
     qtbot.addWidget(view)
-    view.set_rules([_meta("alpha"), _meta("beta")])
+    view.set_rules([_rule_view("alpha"), _rule_view("beta")])
     view._search.setText("alph")
     assert view._tree.topLevelItem(0).isHidden() is False
     assert view._tree.topLevelItem(1).isHidden() is True

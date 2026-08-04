@@ -58,6 +58,25 @@ def test_capture_preserves_supplied_state(tmp_path: Path) -> None:
     assert session.view_state.sort_column == "age"
 
 
+def test_describe_source_builds_ref_with_hash(tmp_path: Path) -> None:
+    service = _service(tmp_path)
+    csv = _csv(tmp_path)
+    ref = service.describe_source(str(csv), "csv")
+    assert ref.path == str(csv)
+    assert ref.format == "csv"
+    assert ref.display_name == "people.csv"
+    assert ref.size_bytes > 0
+    assert ref.sha256 == compute_sha256(csv)  # integrity hash matches the file
+
+
+def test_describe_source_without_hasher_leaves_hash_empty(tmp_path: Path) -> None:
+    store = FileSessionStore(tmp_path / "data")
+    imports = ImportService(build_default_registry(), ArrowDatasetFactory())
+    service = SessionService(store, imports)  # no hasher
+    ref = service.describe_source(str(_csv(tmp_path)), "csv")
+    assert ref.sha256 == ""
+
+
 def test_save_open_round_trip_and_recent(tmp_path: Path) -> None:
     service = _service(tmp_path)
     ref = source_ref_for(_csv(tmp_path), "csv")

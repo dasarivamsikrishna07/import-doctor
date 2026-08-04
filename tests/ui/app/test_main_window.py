@@ -82,3 +82,30 @@ def test_file_menu_export_emits_signal(qtbot) -> None:
     )
     with qtbot.waitSignal(window.exportRequested, timeout=1000):
         export_action.trigger()
+
+
+def test_tools_menu_prepare_emits_signal(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    action = next(a for a in window.findChildren(QAction) if a.text() == "&Prepare for system…")
+    with qtbot.waitSignal(window.prepareForSystemRequested, timeout=1000):
+        action.trigger()
+
+
+def test_tools_menu_normalize_headers_emits_signal(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    action = next(a for a in window.findChildren(QAction) if a.text() == "&Normalize headers")
+    with qtbot.waitSignal(window.normalizeHeadersRequested, timeout=1000):
+        action.trigger()
+
+
+def test_file_menu_session_actions_emit_signals(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    save_action = next(a for a in window.findChildren(QAction) if a.text() == "&Save session…")
+    open_action = next(a for a in window.findChildren(QAction) if a.text() == "Open &session…")
+    with qtbot.waitSignal(window.saveSessionRequested, timeout=1000):
+        save_action.trigger()
+    with qtbot.waitSignal(window.openSessionRequested, timeout=1000):
+        open_action.trigger()
