@@ -49,6 +49,42 @@ def column_specs(names: Sequence[str]) -> list[ColumnSpec]:
     return [ColumnSpec(name=name, index=i) for i, name in enumerate(names)]
 
 
+def dedupe_names(names: Sequence[str]) -> list[str]:
+    """De-duplicate header names deterministically (spec §5.4).
+
+    Empty names become ``column_<n>``; repeats gain a ``_2``, ``_3`` suffix.
+    """
+    out: list[str] = []
+    counts: dict[str, int] = {}
+    for i, raw in enumerate(names):
+        name = raw or f"column_{i + 1}"
+        if name in counts:
+            counts[name] += 1
+            name = f"{name}_{counts[name]}"
+        else:
+            counts[name] = 1
+        out.append(name)
+    return out
+
+
+def looks_like_header(rows: Sequence[Sequence[str]]) -> bool:
+    """Heuristic: a first row with no numeric-looking cells is likely a header."""
+    if not rows:
+        return True
+    return not any(_numeric(cell) for cell in rows[0])
+
+
+def _numeric(value: str) -> bool:
+    candidate = value.strip().replace(",", "")
+    if not candidate:
+        return False
+    try:
+        float(candidate)
+    except ValueError:
+        return False
+    return True
+
+
 def empty_input_issue(format_id: str) -> Issue:
     """A standard INFO issue for an empty/record-less source."""
     return Issue(

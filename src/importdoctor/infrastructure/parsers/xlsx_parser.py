@@ -27,7 +27,9 @@ from importdoctor.infrastructure.parsers.base import (
     ParsePlan,
     StreamingParser,
     column_specs,
+    dedupe_names,
     empty_input_issue,
+    looks_like_header,
 )
 
 _PREVIEW_ROWS = 10
@@ -51,7 +53,7 @@ class XlsxParser(StreamingParser):
                 preview_rows.append(tuple("" if v is None else str(v) for v in row))
         finally:
             workbook.close()
-        has_header = _looks_like_header(preview_rows)
+        has_header = looks_like_header(preview_rows)
         options = ParseOptions(
             format_id="xlsx", sheet=worksheet.title, has_header=has_header, encoding=None
         )
@@ -96,10 +98,10 @@ class XlsxParser(StreamingParser):
             )
 
         if has_header:
-            names = _dedupe([("" if c is None else str(c)) for c in first])
+            names = dedupe_names([("" if c is None else str(c)) for c in first])
             data_start: tuple[Any, ...] | None = None
         else:
-            names = _dedupe([f"f{i}" for i in range(len(first))])
+            names = dedupe_names([f"f{i}" for i in range(len(first))])
             data_start = first
 
         total = _row_count(worksheet, options.skip_rows, has_header)
@@ -156,37 +158,6 @@ def _to_chunk(rows: list[tuple[Any, ...]], names: list[str]) -> ChunkData:
             value = row[i] if i < len(row) else None  # pragma: no cover - openpyxl pads rows
             data[name].append(to_cell_value(value))
     return data
-
-
-def _dedupe(names: list[str]) -> list[str]:
-    out: list[str] = []
-    counts: dict[str, int] = {}
-    for i, raw in enumerate(names):
-        name = raw or f"column_{i + 1}"
-        if name in counts:
-            counts[name] += 1
-            name = f"{name}_{counts[name]}"
-        else:
-            counts[name] = 1
-        out.append(name)
-    return out
-
-
-def _looks_like_header(rows: list[tuple[str, ...]]) -> bool:
-    if not rows:
-        return True
-    return not any(_numeric(cell) for cell in rows[0])
-
-
-def _numeric(value: str) -> bool:
-    candidate = value.strip().replace(",", "")
-    if not candidate:
-        return False
-    try:
-        float(candidate)
-    except ValueError:
-        return False
-    return True
 
 
 def _row_count(worksheet: Any, skip_rows: int, has_header: bool) -> int | None:
