@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from importdoctor.domain.commands import EditCommand, Transaction
+from importdoctor.domain.commands import DropRowsCommand, EditCommand, Transaction
 from importdoctor.domain.models.fix import CellEdit, FixCommand, FixType
 from importdoctor.domain.models.issue import CellRef
 from tests.fakes.fake_dataset import FakeDataset
@@ -10,6 +10,32 @@ from tests.fakes.fake_dataset import FakeDataset
 
 def _edit(row: int, col: str, old: str, new: str) -> CellEdit:
     return CellEdit(ref=CellRef(row, col), old_value=old, new_value=new, fix_type=FixType.EDIT)
+
+
+def test_drop_rows_command_apply_and_revert() -> None:
+    ds = FakeDataset(["name"], [["a"], ["b"], ["c"]])
+    cmd = DropRowsCommand(label="dedupe", rows=(1,))
+    assert isinstance(cmd, FixCommand)
+    assert cmd.targets == ()
+    assert cmd.row_count() == 1
+    cmd.apply(ds)
+    assert [ds.get(i, "name") for i in range(ds.n_rows())] == ["a", "c"]
+    assert cmd.to_changeset().edits == ()
+    cmd.revert(ds)
+    assert [ds.get(i, "name") for i in range(ds.n_rows())] == ["a", "b", "c"]
+
+
+def test_edit_then_drop_unwind_in_lifo_order() -> None:
+    # The load-bearing invariant from ADR-006: LIFO revert restores the coordinate mapping.
+    ds = FakeDataset(["name"], [["a"], ["b"], ["c"]])
+    edit = EditCommand(label="e", edits=(_edit(2, "name", "c", "C"),))  # visible row 2 == "c"
+    drop = DropRowsCommand(label="d", rows=(0,))  # hide "a"; "C" now at visible index 1
+    edit.apply(ds)
+    drop.apply(ds)
+    assert [ds.get(i, "name") for i in range(ds.n_rows())] == ["b", "C"]
+    drop.revert(ds)  # LIFO: undo the later command first
+    edit.revert(ds)
+    assert [ds.get(i, "name") for i in range(ds.n_rows())] == ["a", "b", "c"]
 
 
 def test_edit_command_apply_and_revert() -> None:

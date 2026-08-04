@@ -26,6 +26,19 @@ class CommandStack:
         self._undo.append(command)
         self._redo.clear()
 
+    def seed(self, command: FixCommand) -> None:
+        """Record an already-applied command WITHOUT re-applying it.
+
+        Used to rehydrate history after a session restore (the edits are already on the staging
+        overlay); undo then reverts them and re-save preserves them. Clears the redo branch.
+        """
+        self._undo.append(command)
+        self._redo.clear()
+
+    def applied(self) -> tuple[FixCommand, ...]:
+        """The commands currently applied (undo stack), oldest first."""
+        return tuple(self._undo)
+
     def undo(self) -> FixCommand | None:
         if not self._undo:
             return None

@@ -21,16 +21,25 @@ class FakeDataset:
 
     def __init__(self, columns: Sequence[str], rows: Sequence[Sequence[CellValue]]) -> None:
         self._column_names = tuple(columns)
-        self._n_rows = len(rows)
         self._data: dict[str, list[CellValue]] = {name: [] for name in self._column_names}
         for row in rows:
             if len(row) != len(self._column_names):
                 raise ValueError("row width does not match number of columns")
             for name, value in zip(self._column_names, row, strict=True):
                 self._data[name].append(value)
+        # Row-visibility overlay (ADR-006): stable ids are original row positions.
+        self._base_rows = len(rows)
+        self._dropped: set[int] = set()
+        self._visible: list[int] = list(range(self._base_rows))
 
     def _name(self, col: ColumnRef) -> str:
         return self._column_names[col] if isinstance(col, int) else col
+
+    def _stable_id(self, row: int) -> int:
+        return self._visible[row]
+
+    def _rebuild_visible(self) -> None:
+        self._visible = [rid for rid in range(self._base_rows) if rid not in self._dropped]
 
     @property
     def columns(self) -> tuple[ColumnSpec, ...]:
@@ -40,21 +49,33 @@ class FakeDataset:
         )
 
     def n_rows(self) -> int:
-        return self._n_rows
+        return len(self._visible)
 
     def get(self, row: int, col: ColumnRef) -> CellValue:
-        return self._data[self._name(col)][row]
+        return self._data[self._name(col)][self._stable_id(row)]
 
     def set(self, row: int, col: ColumnRef, value: CellValue) -> None:
-        self._data[self._name(col)][row] = value
+        self._data[self._name(col)][self._stable_id(row)] = value
 
     def iter_column(self, col: ColumnRef) -> Iterator[CellValue]:
-        yield from self._data[self._name(col)]
+        values = self._data[self._name(col)]
+        for rid in self._visible:
+            yield values[rid]
 
     def chunks(self, size: int) -> Iterator[DatasetChunk]:
         if size <= 0:
             raise ValueError("chunk size must be positive")
-        for start in range(0, self._n_rows, size):
-            stop = min(start + size, self._n_rows)
-            window = {name: self._data[name][start:stop] for name in self._column_names}
-            yield DatasetChunk(start_row=start, n_rows=stop - start, data=window)
+        for start in range(0, len(self._visible), size):
+            ids = self._visible[start : start + size]
+            window = {name: [self._data[name][rid] for rid in ids] for name in self._column_names}
+            yield DatasetChunk(start_row=start, n_rows=len(ids), data=window)
+
+    def drop_rows(self, rows: Sequence[int]) -> tuple[int, ...]:
+        ids = sorted({self._stable_id(row) for row in rows})
+        self._dropped.update(ids)
+        self._rebuild_visible()
+        return tuple(ids)
+
+    def restore_rows(self, row_ids: Sequence[int]) -> None:
+        self._dropped.difference_update(row_ids)
+        self._rebuild_visible()

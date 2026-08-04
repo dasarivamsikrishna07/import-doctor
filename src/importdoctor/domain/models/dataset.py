@@ -71,3 +71,17 @@ class Dataset(Protocol):
     def chunks(self, size: int) -> Iterator[DatasetChunk]:
         """Yield ordered, non-overlapping row-windows of ``size`` rows."""
         ...
+
+    def drop_rows(self, rows: Sequence[int]) -> tuple[int, ...]:
+        """Hide the given **visible** rows from all reads/iteration (staging only).
+
+        Reversible and source-safe: the parsed base and the user's file are never mutated.
+        Returns opaque, stable row ids that :meth:`restore_rows` can later un-hide (a hidden
+        row has no visible index, so restore is by id). Invoked solely by a ``FixCommand``.
+        See ``docs/09-adr/ADR-006-reversible-row-removal.md``.
+        """
+        ...
+
+    def restore_rows(self, row_ids: Sequence[int]) -> None:
+        """Un-hide rows previously hidden, by the ids returned from :meth:`drop_rows`."""
+        ...

@@ -59,6 +59,69 @@ def test_apply_noop_returns_false() -> None:
     assert not service.is_dirty()
 
 
+def test_preview_from_fixes_applies_external_fixes() -> None:
+    from importdoctor.domain.models.issue import CellRef
+    from importdoctor.domain.rules.base import Fix
+
+    ds = FakeDataset(["c"], [["x"], ["y"]])
+    service = FixService(ds, build_default_registry())
+    fixes = [
+        Fix("normalize.email", CellRef(0, "c"), "x", "X", label="n"),
+        Fix("normalize.email", CellRef(1, "c"), "y", "Y", label="n"),
+    ]
+    preview = service.preview_from_fixes(fixes, label="Normalize")
+    assert preview.affected_cells == 2
+    assert service.apply(preview) is True
+    assert [ds.get(i, "c") for i in (0, 1)] == ["X", "Y"]
+    assert service.undo() is True  # reversible like any other command
+    assert [ds.get(i, "c") for i in (0, 1)] == ["x", "y"]
+
+
+def test_cell_edit_journal_reflects_committed_edits() -> None:
+    ds = FakeDataset(["name"], [[" a "], [" b "]])
+    service = FixService(ds, build_default_registry())
+    assert service.cell_edit_journal() == ()
+    service.apply(service.bulk_fix("whitespace.trim", [_issue("whitespace.trim", 0, "name")]))
+    service.apply(service.bulk_fix("whitespace.trim", [_issue("whitespace.trim", 1, "name")]))
+    journal = service.cell_edit_journal()
+    assert [(e.ref.row, e.new_value) for e in journal] == [(0, "a"), (1, "b")]
+
+
+def test_seed_journal_rehydrates_history_without_reapplying() -> None:
+    # Simulate a restore: edits already on staging; seed the journal so undo + re-save work.
+    from importdoctor.domain.models.fix import CellEdit, FixType
+    from importdoctor.domain.models.issue import CellRef
+
+    ds = FakeDataset(["name"], [["A"]])  # value already "restored" to A
+    service = FixService(ds, build_default_registry())
+    edit = CellEdit(ref=CellRef(0, "name"), old_value="a", new_value="A", fix_type=FixType.EDIT)
+    service.seed_journal([edit])
+    assert service.is_dirty() is False  # seeded state is the saved baseline
+    assert ds.get(0, "name") == "A"  # not re-applied (still A)
+    assert service.cell_edit_journal() == (edit,)  # re-save would preserve it
+    assert service.undo() is True
+    assert ds.get(0, "name") == "a"  # undo reverts to the pre-edit value
+
+
+def test_seed_empty_journal_is_clean() -> None:
+    ds = FakeDataset(["name"], [["a"]])
+    service = FixService(ds, build_default_registry())
+    service.seed_journal([])
+    assert service.cell_edit_journal() == ()
+    assert service.is_dirty() is False
+
+
+def test_drop_rows_is_reversible() -> None:
+    ds = FakeDataset(["name"], [["a"], ["b"], ["c"]])
+    service = FixService(ds, build_default_registry())
+    assert service.drop_rows([]) is False  # nothing to remove
+    assert service.drop_rows([1]) is True  # default label
+    assert [ds.get(i, "name") for i in range(ds.n_rows())] == ["a", "c"]
+    assert service.history() == ("Remove 1 row(s)",)
+    assert service.undo() is True
+    assert [ds.get(i, "name") for i in range(ds.n_rows())] == ["a", "b", "c"]
+
+
 def test_auto_fix_without_fixer_raises() -> None:
     ds = FakeDataset(["email"], [[""]])
     service = FixService(ds, build_default_registry())

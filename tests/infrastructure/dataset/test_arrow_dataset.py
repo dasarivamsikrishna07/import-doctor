@@ -22,6 +22,44 @@ def test_satisfies_dataset_protocol() -> None:
     assert isinstance(_dataset(), Dataset)
 
 
+def test_drop_rows_compacts_visible_view() -> None:
+    ds = _dataset()  # rows a/b/c
+    ids = ds.drop_rows([1])  # hide the middle (visible) row
+    assert ds.n_rows() == 2
+    assert [ds.get(r, "name") for r in range(2)] == ["a", "c"]
+    assert list(ds.iter_column("name")) == ["a", "c"]
+    chunk = next(ds.chunks(10))
+    assert chunk.n_rows == 2
+    assert chunk.data["name"] == ["a", "c"]
+    # restore returns the exact prior view
+    ds.restore_rows(ids)
+    assert ds.n_rows() == 3
+    assert [ds.get(r, "name") for r in range(3)] == ["a", "b", "c"]
+
+
+def test_drop_rows_returns_stable_ids_and_is_deterministic() -> None:
+    ds = _dataset()
+    # dropping visible rows 0 and 2 → stable ids 0 and 2, sorted
+    assert ds.drop_rows([2, 0]) == (0, 2)
+    assert ds.n_rows() == 1
+    assert ds.get(0, "name") == "b"
+
+
+def test_edit_survives_drop_and_restore() -> None:
+    ds = _dataset()
+    ds.set(2, "name", "C!")  # edit visible row 2 (stable id 2)
+    ids = ds.drop_rows([0])  # hide row a; "C!" is now at visible index 1
+    assert ds.get(1, "name") == "C!"
+    ds.restore_rows(ids)
+    assert ds.get(2, "name") == "C!"  # edit preserved across drop/restore
+
+
+def test_drop_out_of_range_raises() -> None:
+    ds = _dataset()
+    with pytest.raises(ImportDoctorError):
+        ds.drop_rows([5])
+
+
 def test_columns_and_inferred_types() -> None:
     columns = _dataset().columns
     assert [c.name for c in columns] == ["name", "age"]
