@@ -34,6 +34,22 @@ from importdoctor.ui.views.validation_view import ValidationView
 from importdoctor.ui.workers.service_workers import ExportWorker
 from importdoctor.ui.workers.task_manager import TaskManager
 
+_FORMAT_EXTENSIONS = {
+    "csv": ".csv",
+    "tsv": ".tsv",
+    "xlsx": ".xlsx",
+    "json": ".json",
+    "xml": ".xml",
+}
+
+
+def _with_extension(path: str, format_id: str) -> str:
+    """Ensure ``path`` ends with the extension matching ``format_id`` (so re-import detects it)."""
+    ext = _FORMAT_EXTENSIONS.get(format_id, "")
+    if ext and not path.lower().endswith(ext):
+        return path + ext
+    return path
+
 
 class WorkspaceController(QObject):
     """Drives the import/validate/export flow and updates the views."""
@@ -195,17 +211,26 @@ class WorkspaceController(QObject):
         )
 
     def prompt_export(self) -> None:
-        """Pick a destination + options, then export."""
+        """Pick a destination + options, then export (extension enforced per format)."""
         if self._dataset is None:
             return
-        path, _ = QFileDialog.getSaveFileName(self._window, "Export data", "", "All files (*)")
+        suggested = (
+            self._source_name.rsplit(".", 1)[0] + "-cleaned.csv" if self._source_name else ""
+        )
+        path, _ = QFileDialog.getSaveFileName(
+            self._window,
+            "Export cleaned data",
+            suggested,
+            "CSV (*.csv);;TSV (*.tsv);;Excel (*.xlsx);;JSON (*.json);;XML (*.xml);;All files (*)",
+        )
         if not path:
             return
         from importdoctor.ui.dialogs.export_dialog import ExportDialog
 
         dialog = ExportDialog(path, self._window)
         if dialog.exec():
-            self.export(path, dialog.export_options())
+            options = dialog.export_options()
+            self.export(_with_extension(path, options.format_id), options)
 
     def _on_failed(self, error: object) -> None:
         self.errorRaised.emit(str(error))
