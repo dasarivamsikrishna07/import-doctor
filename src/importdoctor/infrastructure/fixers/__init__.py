@@ -6,6 +6,11 @@ decorators so the fixers are collected for the default registry.
 
 from __future__ import annotations
 
-from importdoctor.infrastructure.fixers import non_printable, normalize, whitespace
+from importdoctor.infrastructure.fixers import (
+    non_printable,
+    normalize,
+    suggested_value,
+    whitespace,
+)
 
-__all__ = ["non_printable", "normalize", "whitespace"]
+__all__ = ["non_printable", "normalize", "suggested_value", "whitespace"]

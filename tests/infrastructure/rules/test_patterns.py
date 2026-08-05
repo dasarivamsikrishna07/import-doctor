@@ -226,3 +226,15 @@ def test_phone_and_url_respect_explicit_column_scoping() -> None:
     """With `columns` set, a column outside the list is skipped even if its name hints."""
     assert _run(PhoneFormatRule(), "phone", "123", columns=("mobile",)) == []
     assert _run(UrlFormatRule(), "website", "example.com", columns=("homepage",)) == []
+
+
+def test_charset_rule_offers_a_transliteration() -> None:
+    """The accented form decomposes to a readable ASCII one, so a fix can be offered."""
+    issues = _run(CharsetConstraintRule(), "name", "José", allowed="ascii")
+    assert issues[0].suggested_fix is not None
+    assert issues[0].suggested_fix.preview_value == "Jose"
+
+
+def test_charset_rule_offers_no_fix_when_nothing_survives() -> None:
+    issues = _run(CharsetConstraintRule(), "name", "日本語", allowed="ascii")
+    assert issues[0].suggested_fix is None

@@ -8,6 +8,7 @@ and checksum. All CELL-scoped and stateless; the parsing lives in
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Iterator
 
 from importdoctor.domain.models.health import Dimension
@@ -118,7 +119,9 @@ class PhoneFormatRule(BaseRule):
         default_severity=Severity.WARNING,
         description="Detects phone numbers with too few or too many digits.",
         param_schema={"columns": ParamSpec(type=tuple, default=(), label="Columns")},
-        has_fixer=True,
+        # No fixer: a correct E.164 number cannot be derived without knowing the region, and
+        # guessing one would silently invent a phone number.
+        has_fixer=False,
     )
 
     def targets_column(self, column: str, ctx: RuleContext) -> bool:
@@ -440,11 +443,21 @@ class CharsetConstraintRule(BaseRule):
         try:
             text.encode(encoding)
         except (UnicodeEncodeError, LookupError):
+            transliterated = _transliterate(text, encoding)
             yield Issue(
                 rule_id=self.rule_id,
                 severity=self.metadata.default_severity,
                 message=f"This contains characters outside the {encoding} set.",
                 location=Location(LocationScope.CELL, cell.row, cell.column),
+                suggested_fix=(
+                    FixSuggestion(
+                        fixer_id=self.rule_id,
+                        label=f"Rewrite using {encoding} characters",
+                        preview_value=transliterated,
+                    )
+                    if transliterated is not None
+                    else None
+                ),
             )
 
 
@@ -486,3 +499,17 @@ class ChecksumRule(BaseRule):
             message="This identifier fails its check digit, so it was probably mistyped.",
             location=Location(LocationScope.CELL, cell.row, cell.column),
         )
+
+
+def _transliterate(text: str, encoding: str) -> str | None:
+    """The nearest representable form, or ``None`` when nothing survives.
+
+    Decomposing first turns "é" into "e" plus a combining accent, so dropping the unencodable
+    combining marks leaves readable text rather than a hole.
+    """
+    try:
+        candidate = unicodedata.normalize("NFKD", text).encode(encoding, "ignore").decode(encoding)
+    except LookupError:
+        return None  # an unknown codec is a configuration error; report it without a fix
+    candidate = candidate.strip()
+    return candidate if candidate and candidate != text else None
