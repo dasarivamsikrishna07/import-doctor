@@ -66,3 +66,26 @@ def test_ascii_sample_widens_to_utf8() -> None:
     """
     encoding, _ = detection.detect_encoding(b"name,city\nalice,boston\nbob,denver\n")
     assert encoding == "utf-8"
+
+
+def test_detect_text_columns_flags_leading_zero_identifiers() -> None:
+    rows = [["zip", "count"], ["01234", "7"], ["02138", "9"]]
+    assert detection.detect_text_columns(rows, has_header=True) == ("zip",)
+
+
+def test_detect_text_columns_ignores_ordinary_numbers() -> None:
+    rows = [["a", "b"], ["1", "2.5"], ["0", "0.5"]]
+    assert detection.detect_text_columns(rows, has_header=False) == ()
+
+
+def test_detect_text_columns_without_rows_is_empty() -> None:
+    assert detection.detect_text_columns([], has_header=True) == ()
+
+
+def test_parse_rows_survives_bare_cr_line_endings() -> None:
+    """The module contract is that detection never raises on malformed input."""
+    assert detection.parse_rows("a,b\r1,2\r", ",", limit=10) != []
+
+
+def test_detect_delimiter_survives_unframeable_sample() -> None:
+    assert detection.detect_delimiter('a,"unterminated\nb,c\n')[0] in {",", ";", "\t", "|"}
