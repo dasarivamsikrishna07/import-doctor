@@ -12,6 +12,7 @@ from importdoctor.infrastructure.rules import (
     non_printable,
     numbers,
     patterns,
+    text_consistency,
     whitespace,
 )
 
@@ -21,5 +22,6 @@ __all__ = [
     "non_printable",
     "numbers",
     "patterns",
+    "text_consistency",
     "whitespace",
 ]
