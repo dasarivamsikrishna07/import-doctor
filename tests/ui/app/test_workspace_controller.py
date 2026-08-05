@@ -834,7 +834,7 @@ def test_prepare_unknown_template_is_graceful(qtbot, tmp_path) -> None:
 def test_rule_manager_populated_on_start(qtbot, tmp_path) -> None:
     controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
     rule_view = controller._rule_manager
-    assert rule_view.disabled_ids() == set()  # all enabled by default
+    assert "whitespace.trim" in rule_view.enabled_ids()  # default-on rules start ticked
     assert rule_view._tree.topLevelItemCount() >= 3  # rules listed
 
 
@@ -855,7 +855,7 @@ def test_reset_rule_settings_restores_defaults(qtbot, tmp_path) -> None:
     assert "whitespace.trim" not in controller._rule_config.enabled_rule_ids()
     controller.reset_rule_settings()
     assert "whitespace.trim" in controller._rule_config.enabled_rule_ids()
-    assert controller._rule_manager.disabled_ids() == set()
+    assert "whitespace.trim" in controller._rule_manager.enabled_ids()
 
 
 def test_required_columns_param_flows_into_validation(qtbot, tmp_path) -> None:

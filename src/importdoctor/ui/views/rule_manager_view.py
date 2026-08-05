@@ -120,7 +120,13 @@ class RuleManagerView(QWidget):
                 self._tree, [view.title, view.scope, view.dimension, view.severity]
             )
             item.setData(0, _RULE_ID_ROLE, view.rule_id)
-            item.setToolTip(0, view.description)
+            tooltip = view.description
+            if not view.enabled_by_default:
+                # Say why it is off rather than leaving the user to wonder: these rules need
+                # configuration or are too noisy to run unasked, and they stay off until ticked.
+                tooltip = f"{tooltip}\n\nOff by default — turn it on to include it."
+                item.setText(0, f"{view.title}  (optional)")
+            item.setToolTip(0, tooltip)
             state = Qt.CheckState.Checked if view.enabled else Qt.CheckState.Unchecked
             item.setCheckState(0, state)
         self._tree.blockSignals(False)
@@ -128,9 +134,13 @@ class RuleManagerView(QWidget):
 
     # --- working-copy accessors (used by the controller on Save) -----------------------------
 
-    def disabled_ids(self) -> set[str]:
-        """Rule ids currently unchecked in the working copy."""
-        return {rule_id for rule_id, enabled in self._enabled.items() if not enabled}
+    def enabled_ids(self) -> set[str]:
+        """Rule ids currently ticked in the working copy.
+
+        The ticked set is what gets saved: the service derives both "turned off" and "turned
+        on" from it, so an opt-in rule can be switched on as well as off.
+        """
+        return {rule_id for rule_id, enabled in self._enabled.items() if enabled}
 
     def params(self) -> dict[str, dict[str, object]]:
         """The working-copy parameter values, per rule."""

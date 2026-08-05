@@ -119,6 +119,7 @@ def _rule_view(rule_id: str, enabled: bool = True) -> RuleView:
         dimension="validity",
         scope="cell",
         enabled=enabled,
+        enabled_by_default=True,
         has_fixer=False,
         params=(),
     )
@@ -129,9 +130,9 @@ def test_rule_manager_lists_and_toggles(qtbot) -> None:
     qtbot.addWidget(view)
     view.set_rules([_rule_view("a"), _rule_view("b", enabled=False)])
     assert view._tree.topLevelItemCount() == 2
-    assert view.disabled_ids() == {"b"}  # b starts disabled
+    assert view.enabled_ids() == {"a"}  # b starts unticked
     view.set_rule_enabled("a", False)
-    assert view.disabled_ids() == {"a", "b"}
+    assert view.enabled_ids() == set()
 
 
 def test_rule_manager_search_hides(qtbot) -> None:
