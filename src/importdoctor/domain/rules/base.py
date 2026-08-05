@@ -149,6 +149,15 @@ class Rule(Protocol):
 
     def applies_to(self, ctx: RuleContext) -> bool: ...
 
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        """Whether this rule can ever report against ``column``.
+
+        The engine asks once per column per chunk and skips every cell of a column a rule
+        declines, so a rule that only looks at one column costs nothing on the other forty.
+        Answering conservatively (``True``) is always safe.
+        """
+        ...
+
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]: ...
 
 
@@ -240,6 +249,10 @@ class BaseRule(abc.ABC):
         return self.metadata.rule_id
 
     def applies_to(self, ctx: RuleContext) -> bool:
+        return True
+
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        """Default: a rule is assumed to look at every column until it says otherwise."""
         return True
 
     @abc.abstractmethod

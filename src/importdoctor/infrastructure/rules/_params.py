@@ -18,9 +18,15 @@ def columns(ctx: RuleContext, key: str = "columns") -> tuple[str, ...]:
 
     Accepts a single name as well as a collection, because one column is what a user types.
     """
-    raw = ctx.params.get(key, ())
+    raw = ctx.params.get(key)
+    # Fast path: unconfigured is by far the common case, and this runs once per cell per rule —
+    # tens of millions of times on a large file — so it must not build anything.
+    if raw is None or raw == ():
+        return ()
     if isinstance(raw, str):
         return (raw,)
+    if isinstance(raw, tuple) and all(isinstance(item, str) for item in raw):
+        return raw
     if isinstance(raw, Sequence):
         return tuple(str(item) for item in raw)
     return ()

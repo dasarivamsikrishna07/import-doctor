@@ -107,7 +107,7 @@ class RuleEngine:
                 if not rule.applies_to(ctx):
                     continue
                 acc = accumulators[rule.rule_id]
-                for unit in _iter_units(rule, chunk):
+                for unit in _iter_units(rule, chunk, ctx):
                     for issue in rule.evaluate(unit, ctx):
                         _record(acc, issue)
                         buffer.append(issue)
@@ -155,10 +155,14 @@ def _record(acc: _Accumulator, issue: Issue) -> None:
         acc.affected_rows.add(issue.location.row)
 
 
-def _iter_units(rule: Rule, chunk: DatasetChunk) -> Iterator[WorkUnit]:
+def _iter_units(rule: Rule, chunk: DatasetChunk, ctx: RuleContext) -> Iterator[WorkUnit]:
     category = rule.metadata.category
     if category is RuleScope.CELL:
+        # Ask once per column, not once per cell: an email rule on a 44-column file would
+        # otherwise re-derive "this is not an email column" forty-three million times.
         for column, values in chunk.data.items():
+            if not rule.targets_column(column, ctx):
+                continue
             for offset, value in enumerate(values):
                 yield CellUnit(chunk.start_row + offset, column, value)
     elif category is RuleScope.ROW:
@@ -167,6 +171,8 @@ def _iter_units(rule: Rule, chunk: DatasetChunk) -> Iterator[WorkUnit]:
             yield RowUnit(chunk.start_row + offset, row_values)
     elif category is RuleScope.COLUMN:
         for column, values in chunk.data.items():
+            if not rule.targets_column(column, ctx):
+                continue
             yield ColumnUnit(column, values, chunk.start_row)
     # CROSS_ROW / DATASET rules do not take work units: they fold whole chunks into their own
     # state via observe() and report once at finalize time.
