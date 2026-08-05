@@ -11,6 +11,7 @@ from importdoctor.domain.models.parsing import ParseResult
 from importdoctor.domain.models.session import ParseOptions
 from importdoctor.domain.ports import Parser
 from importdoctor.infrastructure.dataset.arrow_dataset import ArrowDatasetFactory
+from importdoctor.infrastructure.parsers import csv_parser
 from importdoctor.infrastructure.parsers.csv_parser import CsvParser
 from tests.fakes.fake_ports import AlwaysCancel, NeverCancel
 
@@ -31,12 +32,23 @@ def test_satisfies_parser_protocol() -> None:
     assert parser.format_id == "csv"
 
 
-def test_ragged_row_raises_parse_error(tmp_path: Path) -> None:
+def test_ragged_row_raises_parse_error_only_under_fail_policy(tmp_path: Path) -> None:
+    """Spec §9: a malformed row is fatal only when on_bad_row is FAIL.
+
+    This previously raised under every policy, which contradicted the spec and refused files
+    the product exists to repair.
+    """
     from importdoctor.domain.errors import ParseError
+    from importdoctor.domain.models.session import BadRowPolicy
 
     file = _write(tmp_path / "ragged.csv", "a,b\n1,2,3\n")
+
     with pytest.raises(ParseError):
-        _parse(file)
+        _parse(file, ParseOptions(on_bad_row=BadRowPolicy.FAIL))
+
+    recovered = _parse(file)
+    assert recovered.dataset.n_rows() == 1
+    assert any(i.rule_id == "parser.csv.fallback-engaged" for i in recovered.issues)
 
 
 @pytest.mark.parametrize(
@@ -160,53 +172,53 @@ def test_sniff_does_not_read_the_whole_file(
     assert CsvParser().sniff(str(path)).format_id == "csv"
 
 
-def _late_typed_column_file(path: Path) -> Path:
+@pytest.fixture
+def late_typed_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A CSV whose second column is empty for pyarrow's whole first block, then isn't.
 
     This is the shape that broke on real municipal data: pyarrow infers the column as null
-    from block one and then raises when block two carries text.
+    from block one and then raises when block two carries text. What matters is crossing a
+    block boundary, not the file's size, so the block is shrunk rather than writing megabytes.
     """
-    filler = "1,\n" * 400_000  # > the 1MB pyarrow block, so the inference is locked in
+    monkeypatch.setattr(csv_parser, "BLOCK_SIZE_BYTES", 256)
+    filler = "1,\n" * 200  # comfortably past the shrunken block
+    path = tmp_path / "late_type.csv"
     path.write_text("a,b\n" + filler + "2,hello\n2,world\n", encoding="utf-8")
     return path
 
 
-def test_late_typed_column_recovers_via_pandas_fallback(tmp_path: Path) -> None:
+def test_late_typed_column_recovers_via_pandas_fallback(late_typed_file: Path) -> None:
     """A well-formed file must open even when pyarrow's block-one inference is wrong."""
-    path = _late_typed_column_file(tmp_path / "late_type.csv")
+    result = _parse(late_typed_file)
 
-    result = _parse(path)
-
-    assert result.dataset.n_rows() == 400_002
+    assert result.dataset.n_rows() == 202
     assert [i.rule_id for i in result.issues] == ["parser.csv.fallback-engaged"]
-    assert result.dataset.get(400_000, "b") == "hello"
-    assert result.dataset.get(400_001, "b") == "world"
+    assert result.dataset.get(200, "b") == "hello"
+    assert result.dataset.get(201, "b") == "world"
 
 
-def test_fail_policy_still_refuses_the_file(tmp_path: Path) -> None:
+def test_fail_policy_still_refuses_the_file(late_typed_file: Path) -> None:
     """on_bad_row=FAIL opts out of recovery and surfaces a typed ParseError."""
     from importdoctor.domain.errors import ParseError
     from importdoctor.domain.models.session import BadRowPolicy
 
-    path = _late_typed_column_file(tmp_path / "late_type_fail.csv")
-
     with pytest.raises(ParseError):
-        _parse(path, ParseOptions(on_bad_row=BadRowPolicy.FAIL))
+        _parse(late_typed_file, ParseOptions(on_bad_row=BadRowPolicy.FAIL))
 
 
-def test_skip_policy_recovers_without_recording_each_row(tmp_path: Path) -> None:
+def test_skip_policy_recovers_without_recording_each_row(late_typed_file: Path) -> None:
     """on_bad_row=SKIP takes the single-pass recovery path and still yields every good row."""
     from importdoctor.domain.models.session import BadRowPolicy
 
-    path = _late_typed_column_file(tmp_path / "late_type_skip.csv")
+    result = _parse(late_typed_file, ParseOptions(on_bad_row=BadRowPolicy.SKIP))
 
-    result = _parse(path, ParseOptions(on_bad_row=BadRowPolicy.SKIP))
-
-    assert result.dataset.n_rows() == 400_002
-    assert result.dataset.get(400_001, "b") == "world"
+    assert result.dataset.n_rows() == 202
+    assert result.dataset.get(201, "b") == "world"
 
 
-def test_ragged_row_after_first_block_is_recovered_and_reported(tmp_path: Path) -> None:
+def test_ragged_row_after_first_block_is_recovered_and_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A malformed row deep in a large file is skipped and reported, not fatal.
 
     A ragged row inside pyarrow's first block still fails at open() (covered above). Past that
@@ -227,3 +239,72 @@ def test_chunk_len_of_a_column_less_chunk_is_zero() -> None:
     from importdoctor.infrastructure.parsers.csv_parser import _chunk_len
 
     assert _chunk_len({}) == 0
+
+
+def test_leading_zero_identifiers_keep_their_zeros(tmp_path: Path) -> None:
+    """ZIP codes and phone numbers must not be inferred as integers.
+
+    Reading 01234 as an int silently deletes the leading zero with nothing shown to the user —
+    corruption is worse than a refusal. Spec §8 names this a primary concern for the
+    finance/HR/ERP audience.
+    """
+    path = _write(tmp_path / "ids.csv", "zip,phone,count\n01234,0044123,7\n02138,0044999,9\n")
+
+    dataset = _parse(path).dataset
+
+    assert dataset.get(0, "zip") == "01234"
+    assert dataset.get(1, "zip") == "02138"
+    assert dataset.get(0, "phone") == "0044123"
+    assert dataset.get(0, "count") == 7  # ordinary numbers still infer as numbers
+
+
+def test_duplicate_and_empty_headers_are_deduplicated(tmp_path: Path) -> None:
+    """Spec §5.4: repeats gain a suffix and blanks become column_<n>."""
+    path = _write(tmp_path / "dupes.csv", "name,name,,name\n1,2,3,4\n")
+
+    dataset = _parse(path).dataset
+
+    assert [c.name for c in dataset.columns] == ["name", "name_2", "column_3", "name_3"]
+
+
+def test_ragged_small_file_recovers_instead_of_refusing(tmp_path: Path) -> None:
+    """A ragged row inside pyarrow's first block must still recover, not raise."""
+    path = _write(tmp_path / "ragged_small.csv", "a,b,c\n1,2\n3,4,5\n")
+
+    result = _parse(path)
+
+    assert result.dataset.n_rows() == 2
+    assert any(i.rule_id == "parser.csv.fallback-engaged" for i in result.issues)
+    assert result.dataset.get(0, "c") is None  # padded, not the text "nan"
+    assert result.dataset.get(1, "c") == "5"
+
+
+def test_unquoted_commas_in_values_recover(tmp_path: Path) -> None:
+    """Currency and long-form dates carry unquoted commas; the file must still open."""
+    path = _write(tmp_path / "currency.csv", "amount\n$1,234.56\n500\n")
+
+    result = _parse(path)
+
+    assert result.dataset.n_rows() == 2
+    assert any(i.rule_id == "parser.csv.fallback-engaged" for i in result.issues)
+
+
+def test_classic_mac_cr_line_endings_do_not_raise(tmp_path: Path) -> None:
+    """A bare \r line ending must not leak a raw csv.Error out of sniffing."""
+    path = tmp_path / "cr.csv"
+    path.write_bytes(b"a,b\r1,2\r")
+
+    dataset = _parse(path).dataset
+
+    assert [c.name for c in dataset.columns] == ["a", "b"]
+
+
+def test_field_larger_than_the_stdlib_csv_limit_does_not_raise(tmp_path: Path) -> None:
+    """csv's 131072-byte field ceiling must not stop a real file from being sniffed."""
+    path = tmp_path / "huge_field.csv"
+    path.write_bytes(b"a,b\n" + b"x" * 200_000 + b",2\n")
+
+    dataset = _parse(path).dataset
+
+    assert dataset.n_rows() == 1
+    assert len(str(dataset.get(0, "a"))) == 200_000

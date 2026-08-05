@@ -35,11 +35,26 @@ from importdoctor.infrastructure.parsers.base import (
     ParsePlan,
     StreamingParser,
     column_specs,
+    dedupe_names,
     empty_input_issue,
 )
 
 _PREVIEW_ROWS = 10
 _SNIFF_ROWS = 20
+
+#: Bytes pyarrow reads per block. It infers column types from the first block alone, so this
+#: also sets how much of a file the type guess is based on. Stated explicitly rather than left
+#: to pyarrow's default so the behaviour is visible and testable.
+BLOCK_SIZE_BYTES = 1 << 20
+
+
+def _fallback_issue() -> Issue:
+    return Issue(
+        rule_id="parser.csv.fallback-engaged",
+        severity=Severity.WARNING,
+        message="This file needed a more forgiving reader; its columns were read as text.",
+        location=Location(LocationScope.DATASET),
+    )
 
 
 def _chunk_len(chunk: ChunkData) -> int:
@@ -66,7 +81,11 @@ class CsvParser(StreamingParser):
         rows = detection.parse_rows(text, delimiter, limit=_SNIFF_ROWS)
         has_header = detection.detect_has_header(rows)
         options = ParseOptions(
-            format_id="csv", encoding=encoding, delimiter=delimiter, has_header=has_header
+            format_id="csv",
+            encoding=encoding,
+            delimiter=delimiter,
+            has_header=has_header,
+            treat_as_text_columns=detection.detect_text_columns(rows, has_header),
         )
         return SniffResult(
             format_id="csv",
@@ -79,7 +98,12 @@ class CsvParser(StreamingParser):
         )
 
     def _resolve(self, path: str, options: ParseOptions) -> ParseOptions:
-        if options.encoding and options.delimiter and options.has_header is not None:
+        if (
+            options.encoding
+            and options.delimiter
+            and options.has_header is not None
+            and options.treat_as_text_columns
+        ):
             return options
         sniffed = self.sniff(path).options
         return dataclasses.replace(
@@ -87,6 +111,7 @@ class CsvParser(StreamingParser):
             encoding=options.encoding or sniffed.encoding,
             delimiter=options.delimiter or sniffed.delimiter,
             has_header=options.has_header if options.has_header is not None else sniffed.has_header,
+            treat_as_text_columns=(options.treat_as_text_columns or sniffed.treat_as_text_columns),
         )
 
     def _read(self, path: str, options: ParseOptions, token: CancellationToken) -> ParsePlan:
@@ -100,8 +125,22 @@ class CsvParser(StreamingParser):
                 issues=[empty_input_issue(self.format_id)],
             )
         issues: list[Issue] = []
-        reader = self._open(path, options, encoding)
-        names = list(reader.schema.names)
+        try:
+            reader = self._open(path, options, encoding)
+        except ParseError:
+            # pyarrow refused the file outright — a ragged row inside its first block, which is
+            # every ragged small file. Recovery still applies (spec §9); only FAIL refuses.
+            if options.on_bad_row is BadRowPolicy.FAIL:
+                raise
+            names = dedupe_names(self._header_names(path, options, encoding))
+            issues.append(_fallback_issue())
+            return ParsePlan(
+                columns=column_specs(names),
+                batches=self._pandas_batches(path, options, encoding, names, 0, issues),
+                encoding_used=encoding,
+                issues=issues,
+            )
+        names = dedupe_names([str(name) for name in reader.schema.names])
         return ParsePlan(
             columns=column_specs(names),
             batches=self._batches(path, options, encoding, reader, names, issues),
@@ -109,11 +148,31 @@ class CsvParser(StreamingParser):
             issues=issues,
         )
 
+    def _header_names(self, path: str, options: ParseOptions, encoding: str) -> list[str]:
+        """Column names for a file pyarrow would not open, taken from the widest sample row.
+
+        A ragged file has no single authoritative width, so the widest row wins: narrower rows
+        are padded rather than having their trailing values dropped.
+        """
+        with Path(path).open("rb") as handle:
+            sample = handle.read(SNIFF_BUDGET_BYTES)
+        text = sample.decode(encoding, errors="replace")
+        rows = detection.parse_rows(text, options.delimiter or ",", limit=_SNIFF_ROWS)
+        if not rows:
+            return []
+        width = max(len(row) for row in rows)
+        if options.has_header is False:
+            return [f"f{i}" for i in range(width)]
+        header = list(rows[0])
+        header.extend("" for _ in range(width - len(header)))
+        return header
+
     def _open(self, path: str, options: ParseOptions, encoding: str) -> pacsv.CSVStreamingReader:
         read_options = pacsv.ReadOptions(
             encoding=encoding,
             skip_rows=options.skip_rows,
             autogenerate_column_names=options.has_header is False,
+            block_size=BLOCK_SIZE_BYTES,
         )
         parse_options = pacsv.ParseOptions(
             delimiter=options.delimiter or ",",
@@ -174,17 +233,7 @@ class CsvParser(StreamingParser):
                     "The file contains a row that could not be read.",
                     detail=str(exc),
                 ) from exc
-            issues.append(
-                Issue(
-                    rule_id="parser.csv.fallback-engaged",
-                    severity=Severity.WARNING,
-                    message=(
-                        "This file needed a more forgiving reader; the remaining columns were "
-                        "read as text."
-                    ),
-                    location=Location(LocationScope.DATASET),
-                )
-            )
+            issues.append(_fallback_issue())
             yield from self._pandas_batches(path, options, encoding, names, emitted, issues)
 
     def _pandas_batches(
@@ -270,4 +319,11 @@ class CsvParser(StreamingParser):
         if callable(on_bad_lines):
             kwargs["engine"] = "python"  # required for a callable bad-line handler
         for frame in pd.read_csv(path, **kwargs):
-            yield {name: [to_cell_value(value) for value in frame[name].tolist()] for name in names}
+            yield {
+                # A short row is padded with NaN; that is an empty cell, not the text "nan".
+                name: [
+                    None if pd.isna(value) else to_cell_value(value)
+                    for value in frame[name].tolist()
+                ]
+                for name in names
+            }
