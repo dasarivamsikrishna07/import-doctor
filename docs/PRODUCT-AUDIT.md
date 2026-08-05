@@ -111,9 +111,7 @@
 - **Header detection:** "first row has no numeric-looking cells → header," defaults True when ambiguous (`detect_has_header`). Fine for the target audience.
 - **Blank rows / empty file:** empty file yields an `empty_input_issue` rather than a crash (`csv_parser._read`). Good.
 - **Large files / streaming / memory:** the CSV **reader** streams batches, BUT the dataset wraps a single fully-materialized `pa.Table` (`arrow_dataset.py`, `self._table`). So peak memory ≈ whole file in Arrow form. **Streaming import, non-streaming working set.** Fine for typical extracts; a hard ceiling for very large files.
-- **Error handling / recovery:** **per-row recovery is NOT implemented** — `csv_parser.py:7-9` documents that a malformed row raises `ParseError` regardless of `on_bad_row`. So one bad row can fail the whole import with no salvage. *This is the biggest import-engine gap for messy real-world files.*
-- **Severity:** Medium–High (a corrupt line in a 100k-row export blocks the whole file).
-- **Recommendation:** implement the documented pandas per-row-recovery fallback so bad rows are quarantined, not fatal.
+- **Error handling / recovery:** **resolved.** The documented pandas fallback is implemented: when pyarrow rejects the input — a ragged row, or a column it inferred as null from an all-empty first block — reading resumes with pandas and the problem becomes a WARNING `Issue` on a usable `ParseResult`, honouring `on_bad_row` (`FAIL` still refuses). Verified against a 168MB NYC 311 export that previously failed outright.
 
 ---
 

@@ -63,7 +63,6 @@ offline, deterministically, and without modifying the original file.
 |---------|-------|
 | **Fuzzy duplicate matching** | Exact tier shipped; fuzzy (blocking + similarity) is designed with clean extension points, not yet built |
 | **Large-file spill-to-disk** | In-memory streaming is implemented; Arrow spill/memory-map for files beyond RAM is deferred |
-| **Per-row parse recovery** | The pyarrow CSV path is strict; the pandas per-row-recovery fallback is deferred |
 
 ### 🔮 Planned
 
@@ -87,7 +86,7 @@ offline, deterministically, and without modifying the original file.
 | Excel (XLSX) | ✅ | ✅ | Stable (read-only streaming in; write-only stream out) |
 | JSON / JSONL | ✅ | ✅ | Stable (array / lines / nested) |
 | XML | ✅ | ✅ | Stable (XXE-hardened) |
-| Excel (XLS, legacy) | 🔮 | — | Planned |
+| Excel (XLS, legacy) | ✅ | ✅ | Stable (xlrd; sheet selection, cell types, error cells) |
 
 Every parser produces an identical `Dataset` and `ParseResult`, so the rest of the engine is
 format-agnostic.
@@ -275,7 +274,7 @@ available.
 
 ## Screenshots
 
-The desktop UI is not yet implemented.
+Screenshots are not captured in this repository yet; the desktop UI itself is implemented.
 
 | View | Status |
 |------|--------|
