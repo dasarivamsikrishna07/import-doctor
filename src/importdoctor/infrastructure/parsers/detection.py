@@ -9,11 +9,25 @@ from __future__ import annotations
 
 import csv
 import io
+import re
+from collections.abc import Iterator
 
 from charset_normalizer import from_bytes
 
 # Candidate delimiters, in preference order for ties.
 _CANDIDATE_DELIMITERS: tuple[str, ...] = (",", ";", "\t", "|")
+
+#: A run of digits with a meaningful leading zero — an identifier, never a number.
+_LEADING_ZERO = re.compile(r"^0\d+$")
+
+# stdlib csv refuses fields beyond a global limit (131072 by default) and raises. Real exports
+# carry single fields far larger than that — notes columns, embedded JSON, base64 blobs — and
+# sniffing them must not blow up, so raise the ceiling once at import.
+_FIELD_SIZE_LIMIT = 32 * 1024 * 1024
+try:
+    csv.field_size_limit(_FIELD_SIZE_LIMIT)
+except OverflowError:  # pragma: no cover - platform-dependent C long size
+    pass
 
 # Byte-order marks mapped to their Python codec name.
 _BOMS: tuple[tuple[bytes, str], ...] = (
@@ -57,7 +71,10 @@ def detect_delimiter(text: str) -> tuple[str, float]:
     best_delimiter = ","
     best_score = 0.0
     for delimiter in _CANDIDATE_DELIMITERS:
-        rows = list(csv.reader(lines, delimiter=delimiter))
+        try:
+            rows = list(csv.reader(lines, delimiter=delimiter))
+        except csv.Error:
+            continue  # this delimiter cannot frame the sample; try the next one
         counts = [len(row) for row in rows]
         modal = max(set(counts), key=counts.count)
         if modal <= 1:
@@ -82,6 +99,26 @@ def _looks_numeric(value: str) -> bool:
     return True
 
 
+def detect_text_columns(rows: list[list[str]], has_header: bool) -> tuple[str, ...]:
+    """Columns holding leading-zero identifiers, which must never be inferred as numbers.
+
+    ``01234`` is a ZIP code and ``0044123`` is a phone number; reading either as an integer
+    silently deletes the leading zero and corrupts the value with nothing to show the user.
+    Spec §8 calls this out as a primary concern for the finance/HR/ERP audience, so any column
+    with such a value in the sample is pinned to text.
+    """
+    if not rows:
+        return ()
+    width = max(len(row) for row in rows)
+    header = list(rows[0]) if has_header else [f"f{i}" for i in range(width)]
+    body = rows[1:] if has_header else rows
+    flagged: list[str] = []
+    for index, name in enumerate(header):
+        if any(_LEADING_ZERO.match(row[index].strip()) for row in body if index < len(row)):
+            flagged.append(name)
+    return tuple(flagged)
+
+
 def detect_has_header(rows: list[list[str]]) -> bool:
     """Heuristic: a first row with no numeric-looking cells is likely a header.
 
@@ -94,8 +131,22 @@ def detect_has_header(rows: list[list[str]]) -> bool:
 
 
 def parse_rows(text: str, delimiter: str, limit: int) -> list[list[str]]:
-    """Parse up to ``limit`` rows from ``text`` using ``delimiter`` (quote-aware)."""
-    reader = csv.reader(io.StringIO(text), delimiter=delimiter)
+    """Parse up to ``limit`` rows from ``text`` using ``delimiter`` (quote-aware).
+
+    Never raises (module contract). ``csv`` rejects a bare ``\\r`` line ending outside a quoted
+    field — classic-Mac exports still exist — so on failure the sample is re-read line-wise,
+    which loses newlines inside quoted fields but keeps sniffing alive.
+    """
+    try:
+        return _take(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter), limit)
+    except csv.Error:
+        try:
+            return _take(csv.reader(text.splitlines(), delimiter=delimiter), limit)
+        except csv.Error:
+            return []
+
+
+def _take(reader: Iterator[list[str]], limit: int) -> list[list[str]]:
     rows: list[list[str]] = []
     for row in reader:
         rows.append(row)
