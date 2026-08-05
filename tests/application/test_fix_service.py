@@ -126,7 +126,7 @@ def test_auto_fix_without_fixer_raises() -> None:
     ds = FakeDataset(["email"], [[""]])
     service = FixService(ds, build_default_registry())
     with pytest.raises(FixError):
-        service.auto_fix(_issue("completeness.required-field", 0, "email"))
+        service.auto_fix(_issue("completeness.required_missing", 0, "email"))
 
 
 def test_full_parse_validate_fix_flow(tmp_path) -> None:

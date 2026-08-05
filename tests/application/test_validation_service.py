@@ -21,9 +21,9 @@ def test_validate_with_required_columns_param() -> None:
     ds = FakeDataset(["email"], [[""], ["a@b.com"]])
     report = service.validate(
         ds,
-        params_by_rule={"completeness.required-field": {"required_columns": ("email",)}},
+        params_by_rule={"completeness.required_missing": {"required_columns": ("email",)}},
     )
-    assert any(issue.rule_id == "completeness.required-field" for issue in report.issues)
+    assert any(issue.rule_id == "completeness.required_missing" for issue in report.issues)
 
 
 def test_validate_clean_data_has_no_issues() -> None:
@@ -37,7 +37,7 @@ def test_disabled_rule_does_not_run() -> None:
     service = ValidationService(build_default_registry())
     ds = FakeDataset(["name"], [["alice "], ["bob"]])  # trailing whitespace
     # Enable everything except whitespace.trim -> no whitespace issues.
-    report = service.validate(ds, enabled_rule_ids=["validity.non-printable"])
+    report = service.validate(ds, enabled_rule_ids=["encoding.non_printable"])
     assert all(issue.rule_id != "whitespace.trim" for issue in report.issues)
     assert all(r.rule_id != "whitespace.trim" for r in report.rule_results)
 

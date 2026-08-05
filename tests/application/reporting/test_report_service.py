@@ -40,7 +40,7 @@ def _validation() -> ValidationReport:
     issues = (
         Issue("whitespace.trim", Severity.WARNING, "w", Location(LocationScope.CELL, 0, "name")),
         Issue(
-            "completeness.required-field",
+            "completeness.required_missing",
             Severity.ERROR,
             "missing",
             Location(LocationScope.CELL, 1, "email"),

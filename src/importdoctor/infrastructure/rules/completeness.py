@@ -27,7 +27,7 @@ class RequiredFieldRule(BaseRule):
     """
 
     metadata = RuleMetadata(
-        rule_id="completeness.required-field",
+        rule_id="completeness.required_missing",
         title="Missing Required Value",
         category=RuleScope.CELL,
         dimension=Dimension.COMPLETENESS,

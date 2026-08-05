@@ -110,14 +110,14 @@ def test_run_honors_cancellation() -> None:
 
 
 def test_run_passes_params_to_rule() -> None:
-    from importdoctor.infrastructure.rules.required_field import RequiredFieldRule
+    from importdoctor.infrastructure.rules.completeness import RequiredFieldRule
 
     ds = FakeDataset(["email"], [[""], ["a@b.com"]])
     report = RuleEngine().run(
         ds,
         (RequiredFieldRule(),),
         NeverCancel(),
-        params_by_rule={"completeness.required-field": {"required_columns": ("email",)}},
+        params_by_rule={"completeness.required_missing": {"required_columns": ("email",)}},
     )
     assert len(report.issues) == 1
     assert report.issues[0].severity is Severity.ERROR

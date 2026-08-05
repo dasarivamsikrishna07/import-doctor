@@ -71,9 +71,9 @@ def test_disabled_rules_round_trip(tmp_path: Path) -> None:
 def test_rule_params_round_trip(tmp_path: Path) -> None:
     settings, store = _settings(tmp_path)
     assert settings.rule_params == {}
-    settings.rule_params = {"completeness.required-field": {"required_columns": ["email"]}}
+    settings.rule_params = {"completeness.required_missing": {"required_columns": ["email"]}}
     assert Settings(store).rule_params == {
-        "completeness.required-field": {"required_columns": ["email"]}
+        "completeness.required_missing": {"required_columns": ["email"]}
     }
 
 

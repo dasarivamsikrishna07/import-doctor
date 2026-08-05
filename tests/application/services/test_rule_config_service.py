@@ -22,7 +22,7 @@ def test_list_rules_covers_all_registered_rules(tmp_path: Path) -> None:
     service, _ = _service(tmp_path)
     views = service.list_rules()
     ids = {v.rule_id for v in views}
-    assert {"whitespace.trim", "validity.non-printable", "completeness.required-field"} <= ids
+    assert {"whitespace.trim", "encoding.non_printable", "completeness.required_missing"} <= ids
     # sorted deterministically
     assert [v.rule_id for v in views] == sorted(ids)
     # metadata is exposed
@@ -32,7 +32,7 @@ def test_list_rules_covers_all_registered_rules(tmp_path: Path) -> None:
 
 def test_required_field_exposes_collection_param(tmp_path: Path) -> None:
     service, _ = _service(tmp_path)
-    rule = next(v for v in service.list_rules() if v.rule_id == "completeness.required-field")
+    rule = next(v for v in service.list_rules() if v.rule_id == "completeness.required_missing")
     assert rule.params  # has a param schema
     param = rule.params[0]
     assert param.name == "required_columns"
@@ -55,19 +55,20 @@ def test_save_params_are_coerced_and_persisted(tmp_path: Path) -> None:
     service, _ = _service(tmp_path)
     # collection param supplied as a comma-separated string -> tuple, stored as JSON list
     service.save(
-        disabled_ids=[], params={"completeness.required-field": {"required_columns": "email, name"}}
+        disabled_ids=[],
+        params={"completeness.required_missing": {"required_columns": "email, name"}},
     )
-    effective = service.effective_params("completeness.required-field")
+    effective = service.effective_params("completeness.required_missing")
     assert effective["required_columns"] == ("email", "name")
     by_rule = service.params_by_rule()
-    assert by_rule["completeness.required-field"]["required_columns"] == ("email", "name")
+    assert by_rule["completeness.required_missing"]["required_columns"] == ("email", "name")
 
 
 def test_unknown_rules_and_params_are_ignored_on_save(tmp_path: Path) -> None:
     service, _ = _service(tmp_path)
     service.save(
         disabled_ids=["no.such.rule"],
-        params={"completeness.required-field": {"bogus": 1}, "no.such.rule": {"x": 1}},
+        params={"completeness.required_missing": {"bogus": 1}, "no.such.rule": {"x": 1}},
     )
     assert "no.such.rule" not in service.enabled_rule_ids()  # ignored (not registered)
     assert service.enabled_rule_ids() == frozenset(v.rule_id for v in service.list_rules())
@@ -77,16 +78,16 @@ def test_reset_defaults_clears_overrides(tmp_path: Path) -> None:
     service, _ = _service(tmp_path)
     service.save(
         disabled_ids=["whitespace.trim"],
-        params={"completeness.required-field": {"required_columns": "a"}},
+        params={"completeness.required_missing": {"required_columns": "a"}},
     )
     service.reset_defaults()
     assert service.is_enabled("whitespace.trim") is True
-    assert service.effective_params("completeness.required-field")["required_columns"] == ()
+    assert service.effective_params("completeness.required_missing")["required_columns"] == ()
 
 
 def test_effective_params_default_when_unset(tmp_path: Path) -> None:
     service, _ = _service(tmp_path)
-    assert service.effective_params("completeness.required-field")["required_columns"] == ()
+    assert service.effective_params("completeness.required_missing")["required_columns"] == ()
 
 
 def test_coercion_rejects_out_of_choice(tmp_path: Path) -> None:
@@ -147,10 +148,10 @@ def test_save_stores_collection_as_json_list(tmp_path: Path) -> None:
     service, settings = _service(tmp_path)
     service.save(
         disabled_ids=[],
-        params={"completeness.required-field": {"required_columns": ("email", "name")}},
+        params={"completeness.required_missing": {"required_columns": ("email", "name")}},
     )
     # persisted form is a JSON-friendly list (tuples are not JSON types)
-    assert settings.rule_params["completeness.required-field"]["required_columns"] == [
+    assert settings.rule_params["completeness.required_missing"]["required_columns"] == [
         "email",
         "name",
     ]

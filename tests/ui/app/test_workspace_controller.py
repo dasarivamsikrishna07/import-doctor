@@ -867,7 +867,7 @@ def test_required_columns_param_flows_into_validation(qtbot, tmp_path) -> None:
 
     controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
     controller._rule_manager.set_param_value(
-        "completeness.required-field", "required_columns", ("email",)
+        "completeness.required_missing", "required_columns", ("email",)
     )
     controller.save_rule_settings()
 
@@ -881,4 +881,4 @@ def test_required_columns_param_flows_into_validation(qtbot, tmp_path) -> None:
         params_by_rule=controller._rule_config.params_by_rule(),
         enabled_rule_ids=controller._rule_config.enabled_rule_ids(),
     )
-    assert any(i.rule_id == "completeness.required-field" for i in report.issues)
+    assert any(i.rule_id == "completeness.required_missing" for i in report.issues)

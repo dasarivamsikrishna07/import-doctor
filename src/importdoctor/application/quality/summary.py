@@ -19,7 +19,6 @@ from importdoctor.domain.models.template import ReadinessSummary
 _MISSING_REQUIRED = {
     "structure.header_mismatch",
     "completeness.required_missing",
-    "completeness.required-field",
 }
 _DUPLICATE_RULES = {"uniqueness.duplicate_key", "uniqueness.column_unique"}
 

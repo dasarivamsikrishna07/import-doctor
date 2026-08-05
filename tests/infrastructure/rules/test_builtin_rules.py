@@ -6,8 +6,8 @@ from collections.abc import Iterator
 
 from importdoctor.domain.models.issue import Issue, LocationScope, Severity
 from importdoctor.domain.rules.base import CellUnit, Rule, RuleContext, WorkUnit
+from importdoctor.infrastructure.rules.completeness import RequiredFieldRule
 from importdoctor.infrastructure.rules.non_printable import NonPrintableRule
-from importdoctor.infrastructure.rules.required_field import RequiredFieldRule
 from importdoctor.infrastructure.rules.whitespace import TrimWhitespaceRule
 from tests.fakes.fake_dataset import FakeDataset
 

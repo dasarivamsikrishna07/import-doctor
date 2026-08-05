@@ -28,7 +28,7 @@ class NonPrintableRule(BaseRule):
     """Flags text cells containing non-printable / control characters."""
 
     metadata = RuleMetadata(
-        rule_id="validity.non-printable",
+        rule_id="encoding.non_printable",
         title="Non-Printable Characters",
         category=RuleScope.CELL,
         dimension=Dimension.VALIDITY,
