@@ -1,4 +1,4 @@
-"""Fixer paired to the ``validity.non-printable`` rule."""
+"""Fixer paired to the ``encoding.non_printable`` rule."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from importdoctor.domain.rules.base import BaseFixer, Fix, FixKind, register
 class NonPrintableFixer(BaseFixer):
     """Proposes removing non-printable characters from a cell."""
 
-    rule_id = "validity.non-printable"
+    rule_id = "encoding.non_printable"
     kind = FixKind.NORMALIZE
 
     def can_fix(self, issue: Issue, dataset: Dataset) -> bool:

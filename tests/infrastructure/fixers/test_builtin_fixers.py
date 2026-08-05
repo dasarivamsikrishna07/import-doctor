@@ -50,7 +50,7 @@ def test_trim_fixer_propose_bulk() -> None:
 def test_non_printable_fixer_strips_control_chars() -> None:
     ds = FakeDataset(["n"], [["a\x00b"]])
     fixer = NonPrintableFixer()
-    issue = _issue(0, "n", "validity.non-printable")
+    issue = _issue(0, "n", "encoding.non_printable")
     assert fixer.can_fix(issue, ds)
     fix = fixer.propose(issue, ds)
     assert fix is not None
@@ -85,7 +85,7 @@ def test_trim_fixer_ignores_non_string_cell() -> None:
 def test_non_printable_fixer_none_when_clean() -> None:
     ds = FakeDataset(["n"], [["abc"]])
     fixer = NonPrintableFixer()
-    issue = _issue(0, "n", "validity.non-printable")
+    issue = _issue(0, "n", "encoding.non_printable")
     assert not fixer.can_fix(issue, ds)
     assert fixer.propose(issue, ds) is None
 
@@ -93,7 +93,7 @@ def test_non_printable_fixer_none_when_clean() -> None:
 def test_non_printable_fixer_rejects_non_cell_location() -> None:
     ds = FakeDataset(["n"], [["a\x00b"]])
     fixer = NonPrintableFixer()
-    issue = _dataset_issue("validity.non-printable")
+    issue = _dataset_issue("encoding.non_printable")
     assert not fixer.can_fix(issue, ds)
     assert fixer.propose(issue, ds) is None
 

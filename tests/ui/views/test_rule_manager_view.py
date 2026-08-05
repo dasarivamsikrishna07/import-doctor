@@ -20,7 +20,7 @@ def _views() -> tuple[RuleView, ...]:
             params=(),
         ),
         RuleView(
-            rule_id="completeness.required-field",
+            rule_id="completeness.required_missing",
             title="Required Value",
             description="Flags empty required cells.",
             severity="error",
@@ -75,7 +75,7 @@ def test_collection_param_editor_updates_working_copy(qtbot) -> None:
     edit = view._form_host.findChild(QLineEdit)
     assert edit is not None
     edit.setText("email, name")
-    assert view.params()["completeness.required-field"]["required_columns"] == ("email", "name")
+    assert view.params()["completeness.required_missing"]["required_columns"] == ("email", "name")
 
 
 def test_buttons_emit_signals(qtbot) -> None:

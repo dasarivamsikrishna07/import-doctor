@@ -15,8 +15,8 @@ from importdoctor.infrastructure.registry import (
 
 _BUILTIN_RULE_IDS = {
     "whitespace.trim",
-    "completeness.required-field",
-    "validity.non-printable",
+    "completeness.required_missing",
+    "encoding.non_printable",
 }
 
 
@@ -54,8 +54,8 @@ def test_all_rules_sorted_by_id() -> None:
 def test_fixer_pairing_and_metadata() -> None:
     reg = build_default_registry()
     assert reg.fixer_for("whitespace.trim") is not None
-    assert reg.fixer_for("completeness.required-field") is None
-    assert reg.metadata("completeness.required-field").has_fixer is False
+    assert reg.fixer_for("completeness.required_missing") is None
+    assert reg.metadata("completeness.required_missing").has_fixer is False
     assert reg.metadata("whitespace.trim").has_fixer is True
 
 
@@ -67,7 +67,7 @@ def test_by_category() -> None:
 
 def test_by_dimension() -> None:
     rules = build_default_registry().by_dimension(Dimension.COMPLETENESS)
-    assert any(r.rule_id == "completeness.required-field" for r in rules)
+    assert any(r.rule_id == "completeness.required_missing" for r in rules)
 
 
 def test_duplicate_fixer_raises() -> None:
