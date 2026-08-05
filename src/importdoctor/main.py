@@ -193,6 +193,7 @@ def run(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - launche
 
     app = ImportDoctorApp(argv, services.settings)
     window = MainWindow()
+    window.set_app_version(resolve_app_version())
     window.dashboard.set_recent(list(services.sessions.recent()))
 
     controller = WorkspaceController(

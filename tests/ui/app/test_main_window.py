@@ -109,3 +109,83 @@ def test_file_menu_session_actions_emit_signals(qtbot) -> None:
         save_action.trigger()
     with qtbot.waitSignal(window.openSessionRequested, timeout=1000):
         open_action.trigger()
+
+
+def test_dropping_a_file_opens_it(qtbot) -> None:
+    """Dragging a file onto the window is the first gesture a desktop user tries."""
+    from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
+    from PySide6.QtGui import QDropEvent
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+    seen: list[str] = []
+    window.openPathRequested.connect(seen.append)
+
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile("C:/data/customers.csv")])
+    event = QDropEvent(
+        QPointF(1, 1),
+        Qt.DropAction.CopyAction,
+        mime,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+
+    window.dropEvent(event)
+
+    assert seen == ["C:/data/customers.csv"]
+
+
+def test_dropping_several_files_is_declined(qtbot) -> None:
+    """Opening only the first and ignoring the rest would look like data loss."""
+    from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
+    from PySide6.QtGui import QDropEvent
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+    seen: list[str] = []
+    window.openPathRequested.connect(seen.append)
+
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile("a.csv"), QUrl.fromLocalFile("b.csv")])
+    event = QDropEvent(
+        QPointF(1, 1),
+        Qt.DropAction.CopyAction,
+        mime,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+
+    window.dropEvent(event)
+
+    assert seen == []
+
+
+def test_window_accepts_drops(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    assert window.acceptDrops() is True
+
+
+def test_help_menu_offers_about_and_shortcuts(qtbot) -> None:
+    """There was no Help menu at all, so a user had nowhere to check the version."""
+    window = MainWindow()
+    qtbot.addWidget(window)
+
+    from PySide6.QtWidgets import QMenu
+
+    menus = {menu.title().replace("&", "") for menu in window.menuBar().findChildren(QMenu)}
+    assert "Help" in menus
+
+    labels = [action.text().replace("&", "") for action in window.findChildren(QAction)]
+    assert "Keyboard shortcuts" in labels
+    assert any(label.startswith("About") for label in labels)
+
+
+def test_open_and_import_are_not_two_names_for_the_same_action(qtbot) -> None:
+    """The File menu previously had two differently-named items wired to one signal."""
+    window = MainWindow()
+    qtbot.addWidget(window)
+
+    labels = [a.text().replace("&", "") for a in window.findChildren(QAction)]
+    assert labels.count("Import data…") == 0
