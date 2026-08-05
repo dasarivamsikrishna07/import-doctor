@@ -1,0 +1,136 @@
+THIRD-PARTY NOTICES
+Import Doctor
+Copyright (c) 2026 Vamsi Krishna Dasari. All rights reserved.
+
+Import Doctor is proprietary software. It incorporates the third-party components
+listed below, each licensed by its own authors under its own terms. Those terms
+govern those components and take precedence over the Import Doctor EULA in
+respect of them.
+
+This list was generated from the package metadata of the versions actually
+bundled. Regenerate it whenever a dependency is added or upgraded:
+
+    python tools/third_party_notices.py
+
+
+================================================================================
+IMPORTANT — Qt / PySide6 and the LGPL
+================================================================================
+
+Import Doctor uses Qt through PySide6, licensed under:
+
+    LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
+
+Import Doctor relies on the LGPL-3.0 option. A proprietary application may use an
+LGPL-3.0 library, but only on conditions. The ones that apply here:
+
+  1. The user must be able to replace the LGPL components with modified versions.
+     Import Doctor is distributed as a folder of separate library files rather
+     than a single fused executable, so the Qt libraries can be substituted. Do
+     not switch the build to PyInstaller one-file mode without taking legal
+     advice: doing so would remove this ability.
+
+  2. The user must be told the application uses Qt under LGPL-3.0 and be able to
+     read the licence. This file and the About dialog do that.
+
+  3. The application must not forbid reverse engineering of the LGPL portions.
+     Section 9 of EULA.txt carves this out deliberately. An unqualified
+     "no reverse engineering" clause would conflict with LGPL-3.0.
+
+  4. The full text of LGPL-3.0 and GPL-3.0 must be provided. The PySide6 wheels
+     do NOT ship them — they carry only a short pointer to the commercial
+     licence — so the authoritative texts from gnu.org are vendored in the
+     repository under licenses/ and installed to the "licenses" folder beside
+     the application. Verified present in the built bundle before release.
+
+If you would rather not carry these obligations, The Qt Company sells a
+commercial Qt licence that removes them. That is a cost-versus-obligation
+decision for the Owner, not an engineering one.
+
+
+================================================================================
+COMPONENTS
+================================================================================
+
+PySide6 6.11.1, PySide6-Essentials 6.11.1, PySide6-Addons 6.11.1, shiboken6 6.11.1
+    The Qt Company Ltd.
+    LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
+    Used under LGPL-3.0. See the note above.
+    https://www.qt.io/
+
+pandas 3.0.5
+    AQR Capital Management LLC, Lambda Foundry Inc., PyData Development Team,
+    Open source contributors.
+    BSD-3-Clause
+    https://pandas.pydata.org/
+
+pyarrow 25.0.0
+    The Apache Software Foundation.
+    Apache-2.0
+    https://arrow.apache.org/
+
+numpy 2.5.1
+    NumPy Developers.
+    BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0
+    https://numpy.org/
+
+openpyxl 3.1.5
+    Eric Gazoni, Charlie Clark.
+    MIT
+    https://openpyxl.readthedocs.io/
+
+et-xmlfile 2.0.0
+    Charlie Clark.
+    MIT
+    https://foss.heptapod.net/openpyxl/et_xmlfile
+
+xlrd 2.0.2
+    Stephen John Machin, Chris Withers, Takanori Suzuki.
+    BSD-3-Clause
+    https://github.com/python-excel/xlrd
+
+ijson 3.5.1
+    Rodrigo Tobar, Ivan Sagalaev.
+    BSD-3-Clause AND ISC
+    https://github.com/ICRAR/ijson
+
+lxml 6.1.1
+    Stefan Behnel and contributors.
+    BSD-3-Clause
+    https://lxml.de/
+
+charset-normalizer 3.4.9
+    Ahmed R. TAHRI.
+    MIT
+    https://github.com/jawah/charset_normalizer
+
+cryptography 50.0.0
+    The Python Cryptographic Authority and individual contributors.
+    Apache-2.0 OR BSD-3-Clause
+    https://cryptography.io/
+
+python-dateutil 2.9.0.post0
+    Gustavo Niemeyer, Paul Ganssle and contributors.
+    BSD-3-Clause OR Apache-2.0
+    https://github.com/dateutil/dateutil
+
+
+================================================================================
+Legal review
+================================================================================
+
+Prepared by an engineer, not a lawyer. The component list and licence identifiers
+were read from the installed package metadata and are accurate for the bundled
+versions. What has not been verified by a professional is whether the
+distribution as a whole satisfies each licence.
+
+The one that most affects this product is LGPL-3.0 on Qt, described above. It is
+routinely satisfied by proprietary desktop applications, but it is a real
+obligation and it constrains both the packaging format and the EULA wording.
+Have a solicitor confirm before commercial distribution.
+
+Several licences (BSD, MIT, Apache-2.0) require their full text and copyright
+notice to accompany a binary distribution. Those texts ship inside the bundle in
+each dependency dist-info folder, which PyInstaller carries across. The LGPL and
+GPL texts are the exception: PySide6 does not ship them, so they are vendored
+under licenses/ and installed alongside the application.

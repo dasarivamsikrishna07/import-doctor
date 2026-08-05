@@ -42,3 +42,48 @@ def test_states_the_privacy_promise(qtbot) -> None:
     text = privacy.text().lower()
     assert "never leaves this computer" in text
     assert "telemetry" in text
+
+
+def test_credits_qt_under_the_lgpl(qtbot) -> None:
+    """Attribution is an LGPL-3.0 obligation, not a courtesy."""
+    dialog = AboutDialog("1.2.3", None)
+    qtbot.addWidget(dialog)
+
+    attribution = dialog.findChild(QLabel, "AboutAttribution")
+
+    assert attribution is not None
+    text = attribution.text()
+    assert "Qt" in text and "PySide6" in text
+    assert "Lesser General Public License" in text
+
+
+def test_names_the_copyright_holder(qtbot) -> None:
+    dialog = AboutDialog("1.2.3", None)
+    qtbot.addWidget(dialog)
+
+    holder = dialog.findChild(QLabel, "AboutCopyright")
+
+    assert holder is not None
+    assert "Vamsi Krishna Dasari" in holder.text()
+
+
+def test_every_legal_document_can_be_read_from_the_app(qtbot) -> None:
+    """LGPL-3.0 requires the user be able to read the licence of the Qt libraries they run."""
+    from importdoctor.ui.assets import LegalDocument, read_legal_document
+
+    for document in LegalDocument:
+        text = read_legal_document(document)
+        assert "was not found in this installation" not in text, f"{document.value} missing"
+        assert len(text) > 200
+
+
+def test_a_missing_legal_document_explains_itself_instead_of_crashing(monkeypatch) -> None:
+    """The About dialog must open even from a broken build."""
+    import importdoctor.ui.assets as assets
+    from importdoctor.ui.assets import LegalDocument
+
+    monkeypatch.setattr(assets, "legal_document_path", lambda document: None)
+    text = assets.read_legal_document(LegalDocument.EULA)
+
+    assert "was not found in this installation" in text
+    assert "dasarivamsikrishna449@gmail.com" in text

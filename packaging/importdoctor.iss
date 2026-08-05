@@ -30,6 +30,10 @@ PrivilegesRequired=lowest
 OutputDir=..\dist
 OutputBaseFilename=ImportDoctor-{#AppVersion}-Setup
 SetupIconFile=..\src\importdoctor\ui\assets\app.ico
+; The customer must be shown the terms before they can install, and must be able to reach the
+; privacy policy and third-party notices afterwards without hunting for them.
+LicenseFile=..\EULA.txt
+InfoBeforeFile=..\PRIVACY.md
 UninstallDisplayIcon={app}\{#AppExeName}
 UninstallDisplayName={#AppName}
 Compression=lzma2
@@ -54,6 +58,8 @@ Source: "..\dist\ImportDoctor\*"; DestDir: "{app}"; Flags: ignoreversion recurse
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"
+Name: "{group}\License agreement"; Filename: "{app}\EULA.txt"
+Name: "{group}\Third-party notices"; Filename: "{app}\THIRD-PARTY-NOTICES.txt"
 Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
 

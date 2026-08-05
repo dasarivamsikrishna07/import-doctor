@@ -315,9 +315,28 @@ Contributions are welcome once the project reaches its first public release. In 
 
 ## License
 
-License to be announced before public release.
+Import Doctor is **proprietary commercial software**.
+Copyright (c) 2026 Vamsi Krishna Dasari. All rights reserved.
 
----
+It is licensed, not sold. See [EULA.txt](EULA.txt) for the terms, [LICENSE.txt](LICENSE.txt)
+for the copyright notice, and [PRIVACY.md](PRIVACY.md) for the privacy policy.
+
+The application is built on third-party open-source components listed in
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). Qt is used through PySide6 under the
+**GNU LGPL v3.0**, whose text is vendored in `licenses/` and ships with the application. That
+licence constrains how the product may be packaged — the build must stay a one-folder bundle so
+the Qt libraries remain replaceable — and is the reason the EULA carves out reverse engineering
+of those components.
+
+Regenerate the component list after changing a dependency:
+
+```bash
+python tools/third_party_notices.py
+```
+
+> The legal documents were drafted by an engineer, not a lawyer, and have not been reviewed by
+> one. They reflect the stated intent rather than legal advice, and should be reviewed by a
+> qualified solicitor before commercial distribution.
 
 ## Acknowledgements
 

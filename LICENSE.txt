@@ -1,0 +1,42 @@
+Import Doctor
+Copyright (c) 2026 Vamsi Krishna Dasari. All rights reserved.
+
+PROPRIETARY AND CONFIDENTIAL
+
+This software and its source code, documentation, designs, and associated
+materials (collectively, the "Software") are the exclusive property of
+Vamsi Krishna Dasari (the "Owner"). All intellectual property rights in and to
+the Software, including copyright, remain with the Owner.
+
+The Software is licensed, not sold. Use of the Software is governed by the End
+User License Agreement distributed with it (see EULA.txt). No rights are
+granted except as expressly stated in that agreement.
+
+Without the prior written permission of the Owner, you may not:
+
+  * copy, reproduce, or redistribute the Software or any part of it;
+  * sell, rent, lease, sublicense, or otherwise transfer the Software;
+  * modify, adapt, translate, or create derivative works from the Software;
+  * remove or alter any copyright, trademark, or other proprietary notice.
+
+The Software incorporates third-party components that are licensed separately
+by their respective authors. Those components remain subject to their own
+license terms, which are reproduced in THIRD-PARTY-NOTICES.txt. Nothing in this
+notice limits any right you have under those third-party licenses.
+
+Contact
+-------
+Vamsi Krishna Dasari
+dasarivamsikrishna449@gmail.com
+dasarivamsikrishna07@gmail.com
+
+--------------------------------------------------------------------------------
+NOTE FOR THE OWNER — REMOVE BEFORE PUBLICATION
+
+This notice was drafted by an engineer, not a lawyer, and has not been reviewed
+by one. It is a starting point that reflects the stated intent (proprietary,
+all rights retained), not legal advice. Have a qualified solicitor review this
+file, EULA.txt, and PRIVACY.md before you distribute the Software commercially
+or accept payment for it. See the "Legal review" section of THIRD-PARTY-NOTICES.txt
+for the one obligation that most affects this product.
+--------------------------------------------------------------------------------

@@ -8,6 +8,8 @@
 
 # ruff: noqa
 # type: ignore
+from pathlib import Path
+
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 block_cipher = None
@@ -34,11 +36,28 @@ hiddenimports = [
     "shiboken6",
 ]
 
+# Legal texts must ship with the binary: several dependency licences require their text to
+# accompany a distribution, and LGPL-3.0 (Qt/PySide6) requires the user be able to read it.
+# The PySide6 wheels ship only a pointer to the commercial licence, so the LGPL and GPL texts
+# are vendored in licenses/ and carried in here explicitly.
+_LEGAL_FILES = [
+    (str(Path(SPECPATH).parent / name), ".")
+    for name in (
+        "LICENSE.txt",
+        "EULA.txt",
+        "PRIVACY.md",
+        "THIRD-PARTY-NOTICES.txt",
+    )
+] + [
+    (str(Path(SPECPATH).parent / "licenses" / name), "licenses")
+    for name in ("LGPL-3.0.txt", "GPL-3.0.txt")
+]
+
 a = Analysis(
     ["../src/importdoctor/__main__.py"],
     pathex=["../src"],
     binaries=binaries,
-    datas=datas,
+    datas=datas + _LEGAL_FILES,
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],
