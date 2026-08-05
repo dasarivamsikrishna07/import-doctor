@@ -6,10 +6,9 @@ collects :class:`Issue`s (streamed to an optional ``on_batch`` callback) plus pe
 
 See ``docs/03-engine/01-rule-engine.md`` §6, §10, §11.
 
-NOTE (deferred): COLUMN aggregate and finalize-phase (CROSS_ROW/DATASET) execution are not
-yet implemented — no built-in rules use them. ``build_plan`` already buckets them; the run
-loop currently executes CELL- and ROW-scoped rules. Adding finalize execution does not change
-this module's public surface.
+All five scopes execute. CELL, ROW, and COLUMN rules are evaluated per chunk as it streams
+by; CROSS_ROW and DATASET rules fold each chunk into their own state and report once the
+last chunk has passed, so the run remains a single pass over the dataset.
 """
 
 from __future__ import annotations
@@ -17,14 +16,22 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 
-from importdoctor.application.engine.execution_plan import ExecutionPlan, build_plan
+from importdoctor.application.engine.execution_plan import AnyRule, ExecutionPlan, build_plan
 from importdoctor.constants import DATASET_CHUNK_ROWS
 from importdoctor.domain.errors import OperationCancelled
 from importdoctor.domain.models.dataset import Dataset, DatasetChunk
 from importdoctor.domain.models.issue import Issue, Severity
 from importdoctor.domain.models.rule_result import RuleResult
 from importdoctor.domain.ports import CancellationToken
-from importdoctor.domain.rules.base import CellUnit, RowUnit, Rule, RuleContext, RuleScope, WorkUnit
+from importdoctor.domain.rules.base import (
+    CellUnit,
+    ColumnUnit,
+    RowUnit,
+    Rule,
+    RuleContext,
+    RuleScope,
+    WorkUnit,
+)
 
 BatchCallback = Callable[[Sequence[Issue]], None]
 ParamsByRule = Mapping[str, Mapping[str, object]]
@@ -50,13 +57,13 @@ class _Accumulator:
 class RuleEngine:
     """Plans and runs rules over a dataset deterministically."""
 
-    def plan(self, rules: tuple[Rule, ...]) -> ExecutionPlan:
+    def plan(self, rules: tuple[AnyRule, ...]) -> ExecutionPlan:
         return build_plan(rules)
 
     def run(
         self,
         dataset: Dataset,
-        rules: tuple[Rule, ...],
+        rules: tuple[AnyRule, ...],
         cancel: CancellationToken,
         params_by_rule: ParamsByRule | None = None,
         on_batch: BatchCallback | None = None,
@@ -66,12 +73,19 @@ class RuleEngine:
         params_by_rule = params_by_rule or {}
         execution = build_plan(rules)
         total_rows = dataset.n_rows()
-        accumulators = {rule.rule_id: _Accumulator() for rule in execution.streaming}
-        dimensions = {rule.rule_id: rule.metadata.dimension for rule in execution.streaming}
+        every_rule: tuple[AnyRule, ...] = (*execution.streaming, *execution.finalize)
+        accumulators = {rule.rule_id: _Accumulator() for rule in every_rule}
+        dimensions = {rule.rule_id: rule.metadata.dimension for rule in every_rule}
         contexts = {
             rule.rule_id: RuleContext(dataset=dataset, params=params_by_rule.get(rule.rule_id, {}))
-            for rule in execution.streaming
+            for rule in every_rule
         }
+        # Finalize rules fold each chunk into their own state as it goes by, so the run stays a
+        # single pass over the dataset no matter how many of them are enabled.
+        active_finalize = tuple(
+            rule for rule in execution.finalize if rule.applies_to(contexts[rule.rule_id])
+        )
+        states = {rule.rule_id: rule.new_state() for rule in active_finalize}
 
         collected: list[Issue] = []
         buffer: list[Issue] = []
@@ -98,6 +112,21 @@ class RuleEngine:
                         buffer.append(issue)
                         if len(buffer) >= batch_size:
                             flush()
+            for finalize_rule in active_finalize:
+                finalize_rule.observe(
+                    chunk, states[finalize_rule.rule_id], contexts[finalize_rule.rule_id]
+                )
+
+        for finalize_rule in active_finalize:
+            if cancel.is_cancelled():
+                raise OperationCancelled("Validation was cancelled.")
+            acc = accumulators[finalize_rule.rule_id]
+            ctx = contexts[finalize_rule.rule_id]
+            for issue in finalize_rule.finalize(states[finalize_rule.rule_id], ctx):
+                _record(acc, issue)
+                buffer.append(issue)
+                if len(buffer) >= batch_size:
+                    flush()
         flush()
 
         rule_results = tuple(
@@ -135,4 +164,8 @@ def _iter_units(rule: Rule, chunk: DatasetChunk) -> Iterator[WorkUnit]:
         for offset in range(chunk.n_rows):
             row_values = {column: chunk.data[column][offset] for column in chunk.data}
             yield RowUnit(chunk.start_row + offset, row_values)
-    # COLUMN / CROSS_ROW / DATASET execution is deferred (see module docstring).
+    elif category is RuleScope.COLUMN:
+        for column, values in chunk.data.items():
+            yield ColumnUnit(column, values, chunk.start_row)
+    # CROSS_ROW / DATASET rules do not take work units: they fold whole chunks into their own
+    # state via observe() and report once at finalize time.

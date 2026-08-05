@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import cast
 
 import pytest
 
 from importdoctor.application.engine.execution_plan import build_plan
 from importdoctor.application.engine.rule_engine import RuleEngine
 from importdoctor.domain.errors import OperationCancelled
+from importdoctor.domain.models.dataset import DatasetChunk
 from importdoctor.domain.models.health import Dimension
 from importdoctor.domain.models.issue import Issue, Location, LocationScope, Severity
 from importdoctor.domain.rules.base import (
+    BaseAccumulatingRule,
     BaseRule,
+    ColumnUnit,
     RowUnit,
     RuleContext,
     RuleMetadata,
@@ -117,3 +121,117 @@ def test_run_passes_params_to_rule() -> None:
     )
     assert len(report.issues) == 1
     assert report.issues[0].severity is Severity.ERROR
+
+
+class _ColumnWidthRule(BaseRule):
+    """A COLUMN-scoped rule: sees one column's slice of each chunk."""
+
+    metadata = RuleMetadata(
+        rule_id="consistency.column_seen",
+        title="Column rule",
+        category=RuleScope.COLUMN,
+        dimension=Dimension.CONSISTENCY,
+        default_severity=Severity.INFO,
+        description="emits one info issue per column slice",
+    )
+
+    def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
+        if isinstance(unit, ColumnUnit):
+            yield Issue(
+                rule_id=self.rule_id,
+                severity=Severity.INFO,
+                message=f"{unit.column}:{len(unit.values)}@{unit.start_row}",
+                location=Location(LocationScope.COLUMN, column=unit.column),
+            )
+
+
+class _DuplicateValueRule(BaseAccumulatingRule):
+    """A CROSS_ROW rule: only the whole dataset can tell whether a value repeats."""
+
+    metadata = RuleMetadata(
+        rule_id="uniqueness.repeat",
+        title="Repeated value",
+        category=RuleScope.CROSS_ROW,
+        dimension=Dimension.UNIQUENESS,
+        default_severity=Severity.ERROR,
+        description="reports values seen more than once in column 'name'",
+    )
+
+    def new_state(self) -> object:
+        return {}
+
+    def observe(self, chunk: DatasetChunk, state: object, ctx: RuleContext) -> None:
+        seen = cast(dict[str, list[int]], state)
+        for offset, value in enumerate(chunk.data.get("name", ())):
+            seen.setdefault(str(value), []).append(chunk.start_row + offset)
+
+    def finalize(self, state: object, ctx: RuleContext) -> Iterator[Issue]:
+        seen = cast(dict[str, list[int]], state)
+        for value, rows in sorted(seen.items()):
+            if len(rows) > 1:
+                yield Issue(
+                    rule_id=self.rule_id,
+                    severity=Severity.ERROR,
+                    message=f"{value} appears {len(rows)} times",
+                    location=Location(LocationScope.CELL, row=rows[-1], column="name"),
+                )
+
+
+def _people() -> FakeDataset:
+    return FakeDataset(["name"], [["alice"], ["bob"], ["alice"], ["carol"]])
+
+
+def test_column_scoped_rules_now_execute() -> None:
+    """COLUMN rules used to be planned and then silently skipped."""
+    report = RuleEngine().run(_people(), (_ColumnWidthRule(),), NeverCancel())
+
+    assert [i.message for i in report.issues] == ["name:4@0"]
+
+
+def test_cross_row_rule_reports_at_finalize() -> None:
+    """A duplicate is only knowable once every chunk has been seen."""
+    report = RuleEngine().run(_people(), (_DuplicateValueRule(),), NeverCancel())
+
+    assert [i.message for i in report.issues] == ["alice appears 2 times"]
+    assert report.issues[0].location.row == 2
+
+
+def test_cross_row_rule_spans_chunk_boundaries() -> None:
+    """The two 'alice' rows land in different chunks, so per-chunk state would miss them."""
+    report = RuleEngine().run(_people(), (_DuplicateValueRule(),), NeverCancel(), chunk_rows=1)
+
+    assert [i.message for i in report.issues] == ["alice appears 2 times"]
+
+
+def test_finalize_rules_appear_in_rule_results() -> None:
+    """Health scoring reads rule_results, so finalize rules must be summarised there too."""
+    report = RuleEngine().run(_people(), (_DuplicateValueRule(),), NeverCancel())
+
+    ids = [r.rule_id for r in report.rule_results]
+    assert "uniqueness.repeat" in ids
+    assert next(r for r in report.rule_results if r.rule_id == "uniqueness.repeat").failures == 1
+
+
+class _CountingDataset(FakeDataset):
+    """Counts how many times the engine iterates the dataset."""
+
+    def __init__(self, columns: list[str], rows: list[list[object]]) -> None:
+        super().__init__(columns, rows)
+        self.chunk_passes = 0
+
+    def chunks(self, size: int) -> Iterator[DatasetChunk]:
+        self.chunk_passes += 1
+        yield from super().chunks(size)
+
+
+def test_streaming_and_finalize_rules_run_in_one_pass() -> None:
+    counting = _CountingDataset(["name"], [["alice"], ["bob"], ["alice"], ["carol"]])
+
+    RuleEngine().run(counting, (_ColumnWidthRule(), _DuplicateValueRule()), NeverCancel())
+
+    assert counting.chunk_passes == 1  # adding finalize rules must not re-read the dataset
+
+
+def test_cancellation_during_finalize_raises() -> None:
+    with pytest.raises(OperationCancelled):
+        RuleEngine().run(_people(), (_DuplicateValueRule(),), AlwaysCancel())

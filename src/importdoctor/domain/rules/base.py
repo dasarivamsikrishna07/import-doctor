@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import ClassVar, Protocol, runtime_checkable
 
-from importdoctor.domain.models.dataset import Dataset
+from importdoctor.domain.models.dataset import Dataset, DatasetChunk
 from importdoctor.domain.models.health import Dimension
 from importdoctor.domain.models.issue import CellRef, Issue, Severity
 from importdoctor.domain.types import CellValue
@@ -96,7 +96,20 @@ class RowUnit:
     values: Mapping[str, CellValue]
 
 
-type WorkUnit = CellUnit | RowUnit
+@dataclass(frozen=True, slots=True)
+class ColumnUnit:
+    """One column's slice of the current chunk, for a COLUMN-scoped rule.
+
+    ``start_row`` is the dataset row index of ``values[0]``, so a rule can report absolute
+    locations while still seeing only a chunk at a time.
+    """
+
+    column: str
+    values: Sequence[CellValue]
+    start_row: int
+
+
+type WorkUnit = CellUnit | RowUnit | ColumnUnit
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,6 +168,62 @@ class Fixer(Protocol):
     def propose(self, issue: Issue, dataset: Dataset) -> Fix | None: ...
 
     def propose_bulk(self, issues: Sequence[Issue], dataset: Dataset) -> Iterable[Fix]: ...
+
+
+@runtime_checkable
+class AccumulatingRule(Protocol):
+    """A rule that must see the whole dataset before it can report anything.
+
+    Cross-row, dataset-wide, and full-pass column rules cannot decide from a single chunk: a
+    value is only a duplicate once a later row repeats it. The rule itself stays **stateless**
+    like every other rule — the engine owns the state object the rule creates, feeds each chunk
+    to :meth:`observe`, and asks for issues once at the end. Keeping state outside the rule is
+    what lets the same rule instance be shared across concurrent runs.
+
+    See ``docs/03-engine/01-rule-engine.md`` §6 (finalize phase).
+    """
+
+    @property
+    def rule_id(self) -> str: ...
+
+    @property
+    def metadata(self) -> RuleMetadata: ...
+
+    def applies_to(self, ctx: RuleContext) -> bool: ...
+
+    def new_state(self) -> object:
+        """Create this rule's private accumulator for one validation run."""
+        ...
+
+    def observe(self, chunk: DatasetChunk, state: object, ctx: RuleContext) -> None:
+        """Fold one chunk into ``state``. Must not emit issues or mutate the dataset."""
+        ...
+
+    def finalize(self, state: object, ctx: RuleContext) -> Iterator[Issue]:
+        """Emit issues from the accumulated ``state``, in a deterministic order."""
+        ...
+
+
+class BaseAccumulatingRule(abc.ABC):
+    """Convenience base for finalize-phase rules; derives ``rule_id`` from ``metadata``."""
+
+    metadata: ClassVar[RuleMetadata]
+
+    @property
+    def rule_id(self) -> str:
+        return self.metadata.rule_id
+
+    def applies_to(self, ctx: RuleContext) -> bool:
+        return True
+
+    @abc.abstractmethod
+    def new_state(self) -> object: ...
+
+    @abc.abstractmethod
+    def observe(self, chunk: DatasetChunk, state: object, ctx: RuleContext) -> None: ...
+
+    @abc.abstractmethod
+    def finalize(self, state: object, ctx: RuleContext) -> Iterator[Issue]: ...
 
 
 class BaseRule(abc.ABC):
