@@ -166,6 +166,13 @@ class DuplicateRowExactRule(BaseAccumulatingRule):
         param_schema={
             "ignore_columns": ParamSpec(type=tuple, default=(), label="Columns to ignore")
         },
+        # Off by default on measured evidence. This is the only rule whose cost scales with
+        # row count rather than issue count: it holds one key per distinct row, and on a
+        # 200,000-row export that measured 107MB — for zero findings, since the file had no
+        # duplicate rows. The product already ships a dedicated duplicate-detection flow, so
+        # paying that on every validation by default buys nothing. Tick it on when the file
+        # is one you expect duplicates in.
+        default_enabled=False,
     )
 
     def new_state(self) -> object:

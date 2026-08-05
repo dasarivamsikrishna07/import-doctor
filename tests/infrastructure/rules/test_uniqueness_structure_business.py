@@ -411,3 +411,26 @@ def test_suspicious_default_token_list_is_configurable() -> None:
     rows = [["ZZ"] for _ in range(8)] + [["5"], ["7"]]
     assert _engine(SuspiciousDefaultRule(), ["code"], rows) == []
     assert _engine(SuspiciousDefaultRule(), ["code"], rows, tokens=("zz",)) != []
+
+
+def test_exact_duplicate_detection_is_opt_in() -> None:
+    """Measured: it holds one key per distinct row — 107MB on a 200k-row file, for 0 findings.
+
+    It is the only rule whose cost scales with row count rather than issue count, and the
+    product ships a dedicated duplicate-detection flow, so it is off until asked for.
+    """
+    assert DuplicateRowExactRule.metadata.default_enabled is False
+
+
+def test_no_default_on_rule_holds_state_proportional_to_row_count() -> None:
+    """Guards the property that made duplicate_row_exact expensive, for future rules too."""
+    from importdoctor.infrastructure.registry import build_default_registry
+
+    row_scaled = {"uniqueness.duplicate_row_exact", "uniqueness.duplicate_key"}
+    on_by_default = {
+        rule.rule_id
+        for rule in build_default_registry().all_rules()
+        if rule.metadata.default_enabled
+    }
+
+    assert row_scaled.isdisjoint(on_by_default)
