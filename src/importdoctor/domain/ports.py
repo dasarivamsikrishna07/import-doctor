@@ -35,7 +35,7 @@ from importdoctor.domain.models.template import Template
 # The richer Rule/Fixer contracts and the rule category enum live in domain/rules/base.py
 # (adopted 2026-06-28). Re-exported here (via __all__) so callers can keep importing them
 # from ports.
-from importdoctor.domain.rules.base import Fixer, Rule, RuleMetadata, RuleScope
+from importdoctor.domain.rules.base import AnyRule, Fixer, Rule, RuleMetadata, RuleScope
 
 __all__ = [
     "CancellationToken",
@@ -310,7 +310,7 @@ class RuleRegistry(Protocol):
     capabilities here uniformly regardless of origin.
     """
 
-    def register_rule(self, rule: Rule) -> None:
+    def register_rule(self, rule: AnyRule) -> None:
         """Register a rule. Raises ``PluginError`` on a duplicate ``rule_id``."""
         ...
 
@@ -324,11 +324,11 @@ class RuleRegistry(Protocol):
 
     def register_schema(self, schema: Schema) -> None: ...
 
-    def get(self, rule_id: str) -> Rule:
+    def get(self, rule_id: str) -> AnyRule:
         """The rule for ``rule_id``. Raises ``PluginError`` if not registered."""
         ...
 
-    def rule(self, rule_id: str) -> Rule | None:
+    def rule(self, rule_id: str) -> AnyRule | None:
         """The rule for ``rule_id``, or ``None`` if not registered."""
         ...
 
@@ -340,13 +340,13 @@ class RuleRegistry(Protocol):
         """The metadata for ``rule_id``. Raises ``PluginError`` if not registered."""
         ...
 
-    def all_rules(self) -> Sequence[Rule]:
+    def all_rules(self) -> Sequence[AnyRule]:
         """All rules, ordered by ``rule_id`` (for deterministic execution)."""
         ...
 
-    def by_category(self, category: RuleScope) -> Sequence[Rule]: ...
+    def by_category(self, category: RuleScope) -> Sequence[AnyRule]: ...
 
-    def by_dimension(self, dimension: Dimension) -> Sequence[Rule]: ...
+    def by_dimension(self, dimension: Dimension) -> Sequence[AnyRule]: ...
 
     def parser_for(self, format_id: str) -> Parser | None: ...
 

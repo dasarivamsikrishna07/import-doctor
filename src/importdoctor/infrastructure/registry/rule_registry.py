@@ -16,8 +16,8 @@ from importdoctor.domain.models.health import Dimension
 from importdoctor.domain.models.schema import Schema
 from importdoctor.domain.ports import Exporter, Parser
 from importdoctor.domain.rules.base import (
+    AnyRule,
     Fixer,
-    Rule,
     RuleMetadata,
     RuleScope,
     iter_builtin_fixers,
@@ -29,14 +29,14 @@ class InMemoryRuleRegistry:
     """A process-local registry implementing the ``RuleRegistry`` port."""
 
     def __init__(self) -> None:
-        self._rules: dict[str, Rule] = {}
+        self._rules: dict[str, AnyRule] = {}
         self._fixers: dict[str, Fixer] = {}
         self._parsers: dict[str, Parser] = {}
         self._exporters: dict[str, Exporter] = {}
         self._schemas: dict[str, Schema] = {}
 
     # --- registration ---
-    def register_rule(self, rule: Rule) -> None:
+    def register_rule(self, rule: AnyRule) -> None:
         if rule.rule_id in self._rules:
             raise PluginError(f"A rule with id {rule.rule_id!r} is already registered.")
         self._rules[rule.rule_id] = rule
@@ -56,13 +56,13 @@ class InMemoryRuleRegistry:
         self._schemas[schema.name] = schema
 
     # --- rule lookup ---
-    def get(self, rule_id: str) -> Rule:
+    def get(self, rule_id: str) -> AnyRule:
         try:
             return self._rules[rule_id]
         except KeyError:
             raise PluginError(f"No rule registered with id {rule_id!r}.") from None
 
-    def rule(self, rule_id: str) -> Rule | None:
+    def rule(self, rule_id: str) -> AnyRule | None:
         return self._rules.get(rule_id)
 
     def fixer_for(self, rule_id: str) -> Fixer | None:
@@ -71,13 +71,13 @@ class InMemoryRuleRegistry:
     def metadata(self, rule_id: str) -> RuleMetadata:
         return self.get(rule_id).metadata
 
-    def all_rules(self) -> Sequence[Rule]:
+    def all_rules(self) -> Sequence[AnyRule]:
         return [self._rules[rid] for rid in sorted(self._rules)]
 
-    def by_category(self, category: RuleScope) -> Sequence[Rule]:
+    def by_category(self, category: RuleScope) -> Sequence[AnyRule]:
         return [r for r in self.all_rules() if r.metadata.category is category]
 
-    def by_dimension(self, dimension: Dimension) -> Sequence[Rule]:
+    def by_dimension(self, dimension: Dimension) -> Sequence[AnyRule]:
         return [r for r in self.all_rules() if r.metadata.dimension is dimension]
 
     # --- parser/exporter lookup ---

@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 
-from importdoctor.application.engine.execution_plan import AnyRule, ExecutionPlan, build_plan
+from importdoctor.application.engine.execution_plan import ExecutionPlan, build_plan
 from importdoctor.constants import DATASET_CHUNK_ROWS
 from importdoctor.domain.errors import OperationCancelled
 from importdoctor.domain.models.dataset import Dataset, DatasetChunk
@@ -24,6 +24,7 @@ from importdoctor.domain.models.issue import Issue, Severity
 from importdoctor.domain.models.rule_result import RuleResult
 from importdoctor.domain.ports import CancellationToken
 from importdoctor.domain.rules.base import (
+    AnyRule,
     CellUnit,
     ColumnUnit,
     RowUnit,

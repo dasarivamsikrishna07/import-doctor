@@ -9,10 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import cast
 
-from importdoctor.domain.rules.base import AccumulatingRule, Rule, RuleScope
-
-#: Either kind of rule; the registry holds both and the planner sorts them out.
-type AnyRule = Rule | AccumulatingRule
+from importdoctor.domain.rules.base import AccumulatingRule, AnyRule, Rule, RuleScope
 
 _STREAMING_SCOPES = frozenset({RuleScope.CELL, RuleScope.ROW, RuleScope.COLUMN})
 

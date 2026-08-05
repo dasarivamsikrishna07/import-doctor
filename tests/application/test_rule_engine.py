@@ -235,3 +235,44 @@ def test_streaming_and_finalize_rules_run_in_one_pass() -> None:
 def test_cancellation_during_finalize_raises() -> None:
     with pytest.raises(OperationCancelled):
         RuleEngine().run(_people(), (_DuplicateValueRule(),), AlwaysCancel())
+
+
+class _CancelAfterFirstChunk:
+    """Allows the streaming pass to finish, then cancels before finalize reports."""
+
+    def __init__(self) -> None:
+        self._checks = 0
+
+    def is_cancelled(self) -> bool:
+        self._checks += 1
+        return self._checks > 1
+
+
+def test_plan_exposes_the_partitioned_rules() -> None:
+    plan = RuleEngine().plan((_DuplicateValueRule(), _ColumnWidthRule()))
+
+    assert [r.rule_id for r in plan.streaming] == ["consistency.column_seen"]
+    assert [r.rule_id for r in plan.finalize] == ["uniqueness.repeat"]
+
+
+def test_cancelling_between_streaming_and_finalize_raises() -> None:
+    """Finalize can be the expensive half, so it has its own cancellation check."""
+    with pytest.raises(OperationCancelled):
+        RuleEngine().run(_people(), (_DuplicateValueRule(),), _CancelAfterFirstChunk())
+
+
+def test_finalize_issues_are_streamed_in_batches() -> None:
+    """A finalize rule can emit thousands of issues; they must flush like streaming ones."""
+    rows = [[f"name{i % 50}"] for i in range(200)]
+    batches: list[int] = []
+
+    RuleEngine().run(
+        FakeDataset(["name"], rows),
+        (_DuplicateValueRule(),),
+        NeverCancel(),
+        on_batch=lambda batch: batches.append(len(batch)),
+        batch_size=10,
+    )
+
+    assert sum(batches) == 50  # one issue per repeated value
+    assert len(batches) > 1  # flushed progressively rather than all at the end

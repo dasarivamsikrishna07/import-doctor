@@ -204,6 +204,10 @@ class AccumulatingRule(Protocol):
         ...
 
 
+#: Either kind of rule. The registry holds both; the planner routes by scope.
+type AnyRule = Rule | AccumulatingRule
+
+
 class BaseAccumulatingRule(abc.ABC):
     """Convenience base for finalize-phase rules; derives ``rule_id`` from ``metadata``."""
 
@@ -265,7 +269,7 @@ class BaseFixer(abc.ABC):
 # Import-time self-registration per the engine docs. The composition root reads these via
 # iter_builtin_rules()/iter_builtin_fixers() and populates the injected RuleRegistry.
 
-_BUILTIN_RULES: list[Rule] = []
+_BUILTIN_RULES: list[AnyRule] = []
 _BUILTIN_FIXERS: list[Fixer] = []
 
 
@@ -284,7 +288,7 @@ class _Register:
 register = _Register()
 
 
-def iter_builtin_rules() -> tuple[Rule, ...]:
+def iter_builtin_rules() -> tuple[AnyRule, ...]:
     """All rules registered via ``@register.rule`` at import time."""
     return tuple(_BUILTIN_RULES)
 
