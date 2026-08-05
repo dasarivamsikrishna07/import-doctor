@@ -171,7 +171,14 @@ class RuleConfigService:
     # --- coercion / validation ---------------------------------------------------------------
 
     def _coerce(self, spec: ParamSpec, raw: object) -> object:
-        """Coerce ``raw`` to the parameter's declared type, validating bounds/choices."""
+        """Coerce ``raw`` to the parameter's declared type, validating bounds/choices.
+
+        A parameter whose default is ``None`` is genuinely optional — an unset ``max_length``
+        means "no limit", which no value of the declared type can express. ``None`` therefore
+        passes through as "unset" rather than being coerced or rejected.
+        """
+        if raw is None and spec.default is None:
+            return None
         type_name = _type_name(spec)
         value: object
         if type_name == "bool":

@@ -6,6 +6,11 @@ decorators so the rules are collected for the default registry.
 
 from __future__ import annotations
 
-from importdoctor.infrastructure.rules import non_printable, required_field, whitespace
+from importdoctor.infrastructure.rules import (
+    non_printable,
+    patterns,
+    required_field,
+    whitespace,
+)
 
-__all__ = ["non_printable", "required_field", "whitespace"]
+__all__ = ["non_printable", "patterns", "required_field", "whitespace"]
