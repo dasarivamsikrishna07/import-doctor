@@ -1,0 +1,142 @@
+END USER LICENSE AGREEMENT
+Import Doctor
+
+Copyright (c) 2026 Vamsi Krishna Dasari. All rights reserved.
+
+IMPORTANT — READ CAREFULLY. This End User License Agreement ("Agreement") is a
+legal agreement between you (either an individual or a single entity, "you")
+and Vamsi Krishna Dasari ("the Owner") for the Import Doctor software product,
+including the executable, bundled data files, and accompanying documentation
+(the "Software").
+
+By installing, copying, or otherwise using the Software, you agree to be bound
+by this Agreement. If you do not agree, do not install or use the Software.
+
+1. GRANT OF LICENSE
+
+   Subject to your compliance with this Agreement, the Owner grants you a
+   non-exclusive, non-transferable, revocable license to install and use the
+   Software for your internal business or personal purposes.
+
+   The Software is licensed, not sold. The Owner retains all right, title, and
+   interest in and to the Software.
+
+2. PERMITTED USE
+
+   You may:
+
+   (a) install and use the Software on computers you own or control;
+   (b) process your own data, and data you are authorised to process, with it;
+   (c) make one copy solely for backup purposes.
+
+3. RESTRICTIONS
+
+   Except to the extent that the restriction is prohibited by applicable law,
+   or is expressly permitted by the license of a third-party component (see
+   section 9), you may not:
+
+   (a) copy, redistribute, sell, rent, lease, or sublicense the Software;
+   (b) modify, adapt, or create derivative works from the Software;
+   (c) reverse engineer, decompile, or disassemble the Software;
+   (d) remove or obscure any proprietary notice contained in the Software;
+   (e) use the Software to build a competing product.
+
+4. YOUR DATA
+
+   The Software runs entirely on your computer. It does not transmit your data
+   anywhere. The Owner has no access to any file you open, any result the
+   Software produces, or any information about how you use it. See PRIVACY.md.
+
+   You remain solely responsible for your data, for holding the rights needed to
+   process it, and for complying with any law or contract that governs it.
+
+5. NO WARRANTY
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT.
+
+   The Software reports and repairs data-quality problems. It does not guarantee
+   that it will detect every problem in a file, that every repair it proposes is
+   correct for your purpose, or that data it has processed is fit for any
+   particular use. You are responsible for reviewing its output before relying
+   on it. Keep a copy of your original files: although the Software never
+   modifies a source file, the Owner is not responsible for data loss.
+
+6. LIMITATION OF LIABILITY
+
+   TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE OWNER SHALL NOT BE
+   LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE
+   DAMAGES, OR ANY LOSS OF PROFITS, REVENUE, DATA, OR BUSINESS, ARISING OUT OF
+   OR RELATED TO THE SOFTWARE OR THIS AGREEMENT.
+
+   THE OWNER'S TOTAL AGGREGATE LIABILITY UNDER THIS AGREEMENT SHALL NOT EXCEED
+   THE AMOUNT YOU PAID FOR THE SOFTWARE.
+
+   Nothing in this Agreement excludes or limits liability that cannot lawfully
+   be excluded or limited, including liability for death or personal injury
+   caused by negligence, or for fraud.
+
+7. TERM AND TERMINATION
+
+   This Agreement takes effect when you first install the Software and continues
+   until terminated. It terminates automatically if you breach any of its terms.
+   On termination you must stop using the Software and remove all copies.
+
+   Sections 4, 5, 6, 9, and 10 survive termination.
+
+8. UPDATES
+
+   The Owner may make updates available. Unless an update is accompanied by
+   different terms, this Agreement governs it.
+
+9. THIRD-PARTY COMPONENTS
+
+   The Software includes third-party components licensed by their own authors
+   under their own terms, reproduced in THIRD-PARTY-NOTICES.txt.
+
+   Those licenses take precedence over this Agreement in respect of those
+   components. In particular, components licensed under the GNU Lesser General
+   Public License version 3 ("LGPL-3.0") — which includes the Qt libraries used
+   by the Software — grant you rights that section 3 of this Agreement does not
+   restrict, including the right to reverse engineer for the purpose of
+   debugging modifications to those components, and the right to replace them
+   with modified versions.
+
+   To exercise the right to replace those components, you may substitute the
+   corresponding library files in the installation directory. The Software is
+   distributed as a directory of separate library files, rather than a single
+   fused executable, so that this remains possible.
+
+10. GENERAL
+
+   This Agreement is the entire agreement between you and the Owner regarding
+   the Software. If any provision is held unenforceable, the remainder stays in
+   effect. The Owner's failure to enforce a provision is not a waiver of it.
+
+   Governing law and jurisdiction: to be completed by the Owner before
+   distribution (see the note below).
+
+11. CONTACT
+
+   Vamsi Krishna Dasari
+   dasarivamsikrishna449@gmail.com
+   dasarivamsikrishna07@gmail.com
+
+--------------------------------------------------------------------------------
+NOTE FOR THE OWNER — REMOVE BEFORE PUBLICATION
+
+Drafted by an engineer, not a lawyer, and not reviewed by one. It is a starting
+point that reflects your stated intent, not legal advice.
+
+Before you distribute this commercially, a qualified solicitor should:
+
+  * complete section 10 with a governing law and jurisdiction;
+  * confirm sections 5 and 6 are enforceable where you intend to sell — consumer
+    protection law in the UK, EU, Australia and elsewhere limits how far a
+    warranty disclaimer and liability cap can go against a consumer;
+  * confirm section 9 satisfies LGPL-3.0. That carve-out is deliberate and is
+    the reason section 3 is worded the way it is: an unqualified "no reverse
+    engineering" clause would conflict with LGPL-3.0 and could put the Qt
+    license out of compliance. See THIRD-PARTY-NOTICES.txt.
+--------------------------------------------------------------------------------
