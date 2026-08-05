@@ -177,7 +177,9 @@ class WholeRowEmptyRule(BaseRule):
         dimension=Dimension.COMPLETENESS,
         default_severity=Severity.WARNING,
         description="Detects rows carrying no data at all.",
-        has_fixer=True,
+        # No cell fixer: removing a row is a reversible DropRowsCommand (ADR-006) driven from
+        # the bulk-remove flow, not a value replacement, and Fix addresses a single cell.
+        has_fixer=False,
     )
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
