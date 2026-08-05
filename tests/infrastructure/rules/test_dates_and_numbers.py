@@ -308,3 +308,27 @@ def test_precision_rule_ignores_non_cell_units() -> None:
 def test_scientific_and_grouping_rules_ignore_unparseable_lookalikes() -> None:
     assert _run(NumberCleanupRule(), "amount", "1,234,56x") == []
     assert _run(ScientificNotationRule(), "amount", "1.2E") == []
+
+
+def test_date_format_leaves_timestamps_alone() -> None:
+    """Rewriting a timestamp to a date-only target would silently drop the time.
+
+    Losing data is worse than the formatting inconsistency being reported, so the rule stays
+    quiet rather than offering a destructive fix.
+    """
+    assert _run(DateFormatRule(), "created_date", "2026-08-03T02:06:25.000") == []
+
+
+def test_date_format_still_normalizes_timestamps_to_a_timestamp_target() -> None:
+    """When the target keeps the time, there is nothing to lose and the fix is offered."""
+    issues = _run(
+        DateFormatRule(),
+        "created_date",
+        "2026-08-03T02:06:25.000",
+        target_format="%Y-%m-%d %H:%M:%S",
+    )
+    assert issues != []
+
+
+def test_impossible_timestamps_are_still_reported() -> None:
+    assert _run(DateInvalidRule(), "created_date", "2023-02-30T10:00:00") != []

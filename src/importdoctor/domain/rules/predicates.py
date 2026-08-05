@@ -27,6 +27,23 @@ _URL = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*://[^\s/?#]+[^\s]*$")
 #: Scientific notation, matched whole so currency codes are not mistaken for exponents.
 _SCIENTIFIC = re.compile(r"[+-]?\d+(?:\.\d+)?[eE][+-]?\d+")
 
+# Compiled once. These run once per cell per rule — millions of times on a large file — and
+# calling re.sub with a literal pattern pays a cache lookup on every one of them.
+_NON_NUMERIC = re.compile(r"[^\d,.\-+]")
+_ANY_DIGIT = re.compile(r"\d")
+_CLOCK_TIME = re.compile(r"\d{1,2}:\d{2}")
+_ISO_DATE_PREFIX = re.compile(r"^\s*\d{4}-\d{2}-\d{2}")
+#: A cheap "might this be a date?" gate: starts with digits or a month name, and is short.
+_COULD_BE_A_DATE = re.compile(r"^(?:\d{1,4}[-/. ]|\d{8}$|[A-Za-z]{3,9}\.?\s+\d)")
+_SEPARATOR_STRIP = re.compile(r"[\s-]")
+_NUMERIC_DATE_SHAPE = re.compile(r"^\s*\d{1,4}[-/. ]\d{1,2}[-/. ]\d{1,4}\s*$")
+_MONTH_NAME_DATE_SHAPE = re.compile(r"^\s*[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}\s*$")
+#: ISO 8601, with or without a time part. This is what machines write — a database export or
+#: an API dump is almost always "2026-08-03" or "2026-08-03T02:06:25.000" — so it is read
+#: directly instead of through strptime. Missing the timestamp form meant the date rules
+#: silently skipped whole columns of perfectly good dates.
+_ISO_DATE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?)?")
+
 #: Characters that carry no meaning in a phone number but are freely used as separators.
 _PHONE_NOISE = re.compile(r"[\s()\-./]")
 _PHONE_SHAPE = re.compile(r"^\+?\d{7,15}$")
@@ -167,8 +184,8 @@ def parse_number(text: str) -> float | None:
     if _SCIENTIFIC.fullmatch(cleaned.strip()):
         value = float(cleaned)
         return -value if negative else value
-    cleaned = re.sub(r"[^\d,.\-+]", "", cleaned)
-    if not cleaned or not re.search(r"\d", cleaned):
+    cleaned = _NON_NUMERIC.sub("", cleaned)
+    if not cleaned or not _ANY_DIGIT.search(cleaned):
         return None
     cleaned = _unify_decimal_separator(cleaned)
     try:
@@ -200,13 +217,42 @@ def is_numeric(text: str) -> bool:
 
 
 def parse_date(text: str, formats: tuple[str, ...] = DATE_FORMATS) -> date | None:
-    """Parse a date using ``formats`` in order; ``None`` if none match."""
+    """Parse a date using ``formats`` in order; ``None`` if none match.
+
+    ISO is read directly. ``strptime`` rebuilds a regex and touches the locale on every call,
+    and trying fourteen formats against every cell of a date column made it the single largest
+    cost in validation — while the format that dominates real exports is the one that needs no
+    parsing at all.
+    """
+    stripped = text.strip()
+    if formats is DATE_FORMATS:
+        iso = _ISO_DATE.match(stripped)
+        if iso is not None:
+            try:
+                return date(int(iso[1]), int(iso[2]), int(iso[3]))
+            except ValueError:
+                return None  # shaped like ISO but impossible, e.g. 2023-02-30
+        if not _COULD_BE_A_DATE.match(stripped):
+            # strptime rebuilds a regex and touches the locale on every call, so asking it
+            # fourteen times about a value that cannot be a date is the most expensive way to
+            # learn nothing. A free-text column costs one match instead.
+            return None
     for fmt in formats:
         try:
             return datetime.strptime(text.strip(), fmt).date()
         except ValueError:
             continue
     return None
+
+
+def has_time_of_day(text: str) -> bool:
+    """Whether the value carries a clock time as well as a date.
+
+    A timestamp is not a mis-spelled date: rewriting it to a date-only format would throw the
+    time away, so the normalisation rule leaves those alone rather than offering a fix that
+    quietly loses data.
+    """
+    return bool(_CLOCK_TIME.search(text))
 
 
 def parse_time_of_day(text: str) -> str | None:
@@ -225,14 +271,18 @@ def looks_like_date(text: str) -> bool:
     Used to tell "not a date at all" from "an impossible date" — 2023-02-30 is a data error
     worth reporting, whereas "hello" in a free-text column is not.
     """
-    return bool(re.match(r"^\s*[\d]{1,4}[-/. ][\d]{1,2}[-/. ][\d]{1,4}\s*$", text)) or bool(
-        re.match(r"^\s*[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}\s*$", text)
+    return (
+        bool(_NUMERIC_DATE_SHAPE.match(text))
+        or bool(_MONTH_NAME_DATE_SHAPE.match(text))
+        # An ISO timestamp is date-shaped too, so an impossible one such as
+        # 2023-02-30T10:00:00 is a typo worth reporting rather than free text to ignore.
+        or bool(_ISO_DATE_PREFIX.match(text))
     )
 
 
 def luhn_valid(digits: str) -> bool:
     """Luhn checksum, used by payment cards and several national identifiers."""
-    stripped = re.sub(r"[\s-]", "", digits)
+    stripped = _SEPARATOR_STRIP.sub("", digits)
     if not stripped.isdigit() or len(stripped) < 2:
         return False
     total = 0
