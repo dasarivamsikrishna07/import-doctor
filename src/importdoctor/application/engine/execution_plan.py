@@ -25,12 +25,19 @@ class ExecutionPlan:
 def build_plan(rules: tuple[AnyRule, ...]) -> ExecutionPlan:
     """Partition ``rules`` (sorted by ``rule_id`` for determinism) into the two phases.
 
-    Scope decides the phase, so a rule declaring CROSS_ROW or DATASET must implement the
-    accumulating protocol — the cast records that contract rather than re-checking it per chunk.
+    Capability decides the phase, not scope alone. CROSS_ROW and DATASET are always
+    accumulating, but COLUMN goes both ways: a rule that can judge a column from one chunk
+    streams, while one needing the whole column first — "is this column's date order
+    ambiguous?" cannot be answered from ten rows — must finalize. Spec §6 calls these
+    full-pass COLUMN rules. Routing them by which protocol they implement means a rule cannot
+    be planned into a phase whose methods it does not have.
     """
     ordered = sorted(rules, key=lambda r: r.rule_id)
-    streaming = tuple(cast(Rule, r) for r in ordered if r.metadata.category in _STREAMING_SCOPES)
-    finalize = tuple(
-        cast(AccumulatingRule, r) for r in ordered if r.metadata.category not in _STREAMING_SCOPES
-    )
-    return ExecutionPlan(streaming=streaming, finalize=finalize)
+    streaming: list[Rule] = []
+    finalize: list[AccumulatingRule] = []
+    for rule in ordered:
+        if isinstance(rule, AccumulatingRule) or rule.metadata.category not in _STREAMING_SCOPES:
+            finalize.append(cast(AccumulatingRule, rule))
+        else:
+            streaming.append(rule)
+    return ExecutionPlan(streaming=tuple(streaming), finalize=tuple(finalize))

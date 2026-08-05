@@ -1,0 +1,327 @@
+"""Number, currency, and boolean formatting rules (catalog §2.1).
+
+The recurring problem is that a number arrives dressed as text — ``$1,200.00``, ``1.234,56``,
+``(500)``, ``1.23E+11`` — and every downstream system rejects it. These rules detect the
+dressing and propose the bare number, without ever touching values that are genuinely text.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterator
+from typing import cast
+
+from importdoctor.domain.models.dataset import DatasetChunk
+from importdoctor.domain.models.health import Dimension
+from importdoctor.domain.models.issue import (
+    FixSuggestion,
+    Issue,
+    Location,
+    LocationScope,
+    Severity,
+)
+from importdoctor.domain.rules import predicates as p
+from importdoctor.domain.rules.base import (
+    BaseAccumulatingRule,
+    BaseRule,
+    CellUnit,
+    ParamSpec,
+    RuleContext,
+    RuleMetadata,
+    RuleScope,
+    WorkUnit,
+    register,
+)
+from importdoctor.infrastructure.rules import _params
+
+_CURRENCY_SYMBOLS = "$€£¥₹₽"
+_GROUPED = re.compile(r"^[+-]?\d{1,3}([,. ]\d{3})+([.,]\d+)?$")
+_TRUE_TOKENS = ("y", "yes", "true", "t", "1")
+_FALSE_TOKENS = ("n", "no", "false", "f", "0")
+
+
+def _plain(number: float) -> str:
+    """The number without grouping or exponent, keeping integers integral."""
+    if number == int(number) and abs(number) < 1e16:
+        return str(int(number))
+    return f"{number:f}".rstrip("0").rstrip(".")
+
+
+#: Per-column tallies accumulated during the finalize phase.
+_ZeroState = dict[str, dict[str, int]]
+
+
+@register.rule
+class CurrencyCleanupRule(BaseRule):
+    """Flags numbers carrying a currency symbol or code."""
+
+    metadata = RuleMetadata(
+        rule_id="validity.currency_cleanup",
+        title="Currency symbol inside a number",
+        category=RuleScope.CELL,
+        dimension=Dimension.VALIDITY,
+        default_severity=Severity.WARNING,
+        description="Detects amounts stored with a currency symbol or code.",
+        param_schema={"columns": ParamSpec(type=tuple, default=(), label="Columns")},
+        has_fixer=True,
+    )
+
+    def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
+        if not isinstance(unit, CellUnit) or not _params.in_scope(unit, ctx):
+            return
+        text = p.as_text(unit.value)
+        if text is None:
+            return
+        has_symbol = any(symbol in text for symbol in _CURRENCY_SYMBOLS)
+        has_code = bool(re.match(r"^[A-Z]{3}\s*[\d(]", text))
+        if not (has_symbol or has_code):
+            return
+        number = p.parse_number(text)
+        if number is None:
+            return
+        yield Issue(
+            rule_id=self.rule_id,
+            severity=self.metadata.default_severity,
+            message="This amount carries a currency symbol, so it will not import as a number.",
+            location=Location(LocationScope.CELL, unit.row, unit.column),
+            suggested_fix=FixSuggestion(
+                fixer_id=self.rule_id, label="Keep the number only", preview_value=_plain(number)
+            ),
+        )
+
+
+@register.rule
+class NumberCleanupRule(BaseRule):
+    """Flags numbers polluted by thousands separators or spaces."""
+
+    metadata = RuleMetadata(
+        rule_id="validity.number_cleanup",
+        title="Number with grouping separators",
+        category=RuleScope.CELL,
+        dimension=Dimension.VALIDITY,
+        default_severity=Severity.WARNING,
+        description="Detects numbers written with thousands separators or spaces.",
+        param_schema={"columns": ParamSpec(type=tuple, default=(), label="Columns")},
+        has_fixer=True,
+    )
+
+    def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
+        if not isinstance(unit, CellUnit) or not _params.in_scope(unit, ctx):
+            return
+        text = p.as_text(unit.value)
+        if text is None or any(symbol in text for symbol in _CURRENCY_SYMBOLS):
+            return  # currency_cleanup owns symbol-bearing values
+        if not _GROUPED.match(text):
+            return
+        number = p.parse_number(text)
+        if number is None:
+            return
+        yield Issue(
+            rule_id=self.rule_id,
+            severity=self.metadata.default_severity,
+            message="This number contains grouping separators that will not import.",
+            location=Location(LocationScope.CELL, unit.row, unit.column),
+            suggested_fix=FixSuggestion(
+                fixer_id=self.rule_id, label="Remove the separators", preview_value=_plain(number)
+            ),
+        )
+
+
+@register.rule
+class ScientificNotationRule(BaseRule):
+    """Flags identifiers that a spreadsheet has rendered in scientific notation."""
+
+    metadata = RuleMetadata(
+        rule_id="validity.scientific_notation",
+        title="Value shown in scientific notation",
+        category=RuleScope.CELL,
+        dimension=Dimension.VALIDITY,
+        default_severity=Severity.WARNING,
+        description="Detects long numbers or IDs collapsed to a form like 1.23E+11.",
+        param_schema={"columns": ParamSpec(type=tuple, default=(), label="Columns")},
+        has_fixer=True,
+    )
+
+    def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
+        if not isinstance(unit, CellUnit) or not _params.in_scope(unit, ctx):
+            return
+        text = p.as_text(unit.value)
+        if text is None or not re.fullmatch(r"[+-]?\d+(\.\d+)?[eE][+-]?\d+", text):
+            return
+        number = p.parse_number(text)
+        if number is None:
+            return
+        yield Issue(
+            rule_id=self.rule_id,
+            severity=self.metadata.default_severity,
+            message="A spreadsheet has shortened this value; digits may already be lost.",
+            location=Location(LocationScope.CELL, unit.row, unit.column),
+            suggested_fix=FixSuggestion(
+                fixer_id=self.rule_id, label="Write it out in full", preview_value=_plain(number)
+            ),
+        )
+
+
+@register.rule
+class PrecisionOverflowRule(BaseRule):
+    """Flags values with more decimal places than the target allows."""
+
+    metadata = RuleMetadata(
+        rule_id="validity.precision_overflow",
+        title="Too many decimal places",
+        category=RuleScope.CELL,
+        dimension=Dimension.VALIDITY,
+        default_severity=Severity.INFO,
+        description="Detects numbers carrying more decimals than the target accepts.",
+        param_schema={
+            "max_decimals": ParamSpec(type=int, default=None, label="Maximum decimals"),
+            "columns": ParamSpec(type=tuple, default=(), label="Columns"),
+        },
+        has_fixer=True,
+        default_enabled=False,
+    )
+
+    def applies_to(self, ctx: RuleContext) -> bool:
+        return ctx.params.get("max_decimals") is not None
+
+    def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
+        if not isinstance(unit, CellUnit) or not _params.in_scope(unit, ctx):
+            return
+        text = p.as_text(unit.value)
+        if text is None or "." not in text:
+            return
+        number = p.parse_number(text)
+        if number is None:
+            return
+        limit = _params.integer(ctx, "max_decimals", 2)
+        decimals = len(text.rsplit(".", 1)[-1])
+        if decimals <= limit:
+            return
+        yield Issue(
+            rule_id=self.rule_id,
+            severity=self.metadata.default_severity,
+            message=f"This number has {decimals} decimal places; the target allows {limit}.",
+            location=Location(LocationScope.CELL, unit.row, unit.column),
+            suggested_fix=FixSuggestion(
+                fixer_id=self.rule_id,
+                label=f"Round to {limit} decimals",
+                preview_value=f"{number:.{limit}f}",
+            ),
+        )
+
+
+@register.rule
+class BooleanFormatRule(BaseRule):
+    """Flags inconsistent boolean spellings within a column."""
+
+    metadata = RuleMetadata(
+        rule_id="validity.boolean_format",
+        title="Inconsistent yes/no values",
+        category=RuleScope.CELL,
+        dimension=Dimension.CONSISTENCY,
+        default_severity=Severity.INFO,
+        description="Normalizes Y/N, 1/0, and true/false to one spelling.",
+        param_schema={
+            "target": ParamSpec(
+                type=str,
+                default="true/false",
+                choices=("true/false", "yes/no", "1/0"),
+                label="Target spelling",
+            ),
+            "columns": ParamSpec(type=tuple, default=(), label="Columns"),
+        },
+        has_fixer=True,
+        default_enabled=False,
+    )
+
+    def applies_to(self, ctx: RuleContext) -> bool:
+        return bool(_params.columns(ctx))
+
+    def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
+        if not isinstance(unit, CellUnit) or unit.column not in _params.columns(ctx):
+            return
+        text = p.as_text(unit.value)
+        if text is None:
+            return
+        lowered = text.casefold()
+        if lowered in _TRUE_TOKENS:
+            canonical = _canonical_boolean(ctx, truthy=True)
+        elif lowered in _FALSE_TOKENS:
+            canonical = _canonical_boolean(ctx, truthy=False)
+        else:
+            return
+        if text == canonical:
+            return
+        yield Issue(
+            rule_id=self.rule_id,
+            severity=self.metadata.default_severity,
+            message="This yes/no value is written differently from the target spelling.",
+            location=Location(LocationScope.CELL, unit.row, unit.column),
+            suggested_fix=FixSuggestion(
+                fixer_id=self.rule_id, label=f"Use {canonical}", preview_value=canonical
+            ),
+        )
+
+
+def _canonical_boolean(ctx: RuleContext, *, truthy: bool) -> str:
+    target = _params.text(ctx, "target", "true/false")
+    true_word, _, false_word = target.partition("/")
+    return true_word if truthy else false_word
+
+
+@register.rule
+class LeadingZeroLossRule(BaseAccumulatingRule):
+    """Reports an identifier column that numeric typing has already damaged.
+
+    Needs the whole column: a single ``1234`` proves nothing, but a column of fixed-width
+    codes where some rows kept their zero and others did not is unmistakable evidence that a
+    tool stripped them. Reported as a column issue because the fix is to re-type the column.
+    """
+
+    metadata = RuleMetadata(
+        rule_id="validity.leading_zero_loss",
+        title="Leading zeros lost from an identifier column",
+        category=RuleScope.COLUMN,
+        dimension=Dimension.ACCURACY,
+        default_severity=Severity.WARNING,
+        description="Detects ID columns where numeric conversion has stripped leading zeros.",
+        param_schema={"columns": ParamSpec(type=tuple, default=(), label="Columns")},
+    )
+
+    def new_state(self) -> object:
+        return {}
+
+    def observe(self, chunk: DatasetChunk, state: object, ctx: RuleContext) -> None:
+        counts_by_column = cast(_ZeroState, state)
+        configured = _params.columns(ctx)
+        for column, values in chunk.data.items():
+            if configured and column not in configured:
+                continue
+            counts = counts_by_column.setdefault(column, {"padded": 0, "bare": 0, "width": 0})
+            for value in values:
+                text = p.as_text(value)
+                if text is None or not text.isdigit():
+                    continue
+                if text.startswith("0"):
+                    counts["padded"] += 1
+                    counts["width"] = max(counts["width"], len(text))
+                else:
+                    counts["bare"] += 1
+
+    def finalize(self, state: object, ctx: RuleContext) -> Iterator[Issue]:
+        counts_by_column = cast(_ZeroState, state)
+        for column in sorted(counts_by_column):
+            counts = counts_by_column[column]
+            # Both forms present means the column is a fixed-width code that lost its padding
+            # somewhere; all-padded or all-bare is simply a consistent column.
+            if counts["padded"] == 0 or counts["bare"] == 0:
+                continue
+            yield Issue(
+                rule_id=self.rule_id,
+                severity=self.metadata.default_severity,
+                message=(
+                    f"Some values in this column are padded to {counts['width']} digits and "
+                    "others are not, so leading zeros have probably been lost."
+                ),
+                location=Location(LocationScope.COLUMN, column=column),
+            )
