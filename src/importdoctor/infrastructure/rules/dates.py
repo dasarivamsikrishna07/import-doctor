@@ -118,6 +118,11 @@ class DateFormatRule(BaseRule):
         if parsed is None:
             return  # unparseable values belong to date_invalid, not here
         target = _params.text(ctx, "target_format", "%Y-%m-%d")
+        if p.has_time_of_day(text) and "%H" not in target and "%I" not in target:
+            # A timestamp column is not a badly formatted date column. Rewriting it to a
+            # date-only target would silently drop the time, which is worse than the
+            # inconsistency being reported.
+            return
         normalized = parsed.strftime(target)
         if normalized == text:
             return

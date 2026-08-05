@@ -36,6 +36,10 @@ from importdoctor.infrastructure.rules import _params
 
 _CURRENCY_SYMBOLS = "$€£¥₹₽"
 _GROUPED = re.compile(r"^[+-]?\d{1,3}([,. ]\d{3})+([.,]\d+)?$")
+#: Compiled once: these run per cell, so a module-level re call would pay a cache
+#: lookup on every value in the file.
+_CURRENCY_CODE = re.compile(r"^[A-Z]{3}\s*[\d(]")
+_SCIENTIFIC_WHOLE = re.compile(r"[+-]?\d+(\.\d+)?[eE][+-]?\d+")
 _TRUE_TOKENS = ("y", "yes", "true", "t", "1")
 _FALSE_TOKENS = ("n", "no", "false", "f", "0")
 
@@ -77,7 +81,7 @@ class CurrencyCleanupRule(BaseRule):
         if text is None:
             return
         has_symbol = any(symbol in text for symbol in _CURRENCY_SYMBOLS)
-        has_code = bool(re.match(r"^[A-Z]{3}\s*[\d(]", text))
+        has_code = bool(_CURRENCY_CODE.match(text))
         if not (has_symbol or has_code):
             return
         number = p.parse_number(text)
@@ -158,7 +162,7 @@ class ScientificNotationRule(BaseRule):
         if not isinstance(unit, CellUnit) or not _params.in_scope(unit, ctx):
             return
         text = p.as_text(unit.value)
-        if text is None or not re.fullmatch(r"[+-]?\d+(\.\d+)?[eE][+-]?\d+", text):
+        if text is None or not _SCIENTIFIC_WHOLE.fullmatch(text):
             return
         number = p.parse_number(text)
         if number is None:

@@ -199,3 +199,39 @@ def test_month_name_dates_parse_with_or_without_a_comma(value: str) -> None:
     parsed = p.parse_date(value)
     assert parsed is not None
     assert parsed.isoformat() == "2020-01-15"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "2026-08-03T02:06:25.000",
+        "2026-08-03T02:06:25",
+        "2026-08-03T02:06",
+        "2026-08-03 02:06:25",
+        "2026-08-03",
+    ],
+)
+def test_iso_timestamps_parse_as_their_date(value: str) -> None:
+    """Database and API exports write timestamps, not bare dates.
+
+    Missing this shape made every date rule silently skip such a column while still paying to
+    try fourteen formats against every value in it.
+    """
+    parsed = p.parse_date(value)
+    assert parsed is not None
+    assert parsed.isoformat() == "2026-08-03"
+
+
+def test_an_impossible_iso_date_is_still_rejected() -> None:
+    assert p.parse_date("2023-02-30T10:00:00") is None
+
+
+@pytest.mark.parametrize("value", ["hello world", "Blocked Driveway", "NYPD", ""])
+def test_free_text_is_rejected_without_trying_every_format(value: str) -> None:
+    assert p.parse_date(value) is None
+
+
+def test_the_date_gate_does_not_reject_supported_formats() -> None:
+    """The cheap pre-check must never turn a parseable date into an unparseable one."""
+    for value in ("15/01/2020", "01-02-2020", "20200115", "Jan 15 2020", "15 January 2020"):
+        assert p.parse_date(value) is not None, value
