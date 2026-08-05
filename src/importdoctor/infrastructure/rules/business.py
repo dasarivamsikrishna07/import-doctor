@@ -143,6 +143,10 @@ class ReferentialRule(BaseRule):
     def applies_to(self, ctx: RuleContext) -> bool:
         return bool(_params.columns(ctx, "ref_values")) and bool(_params.columns(ctx))
 
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return not configured or column in configured
+
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         if not isinstance(unit, CellUnit) or not _params.in_scope(unit, ctx):
             return
@@ -184,6 +188,10 @@ class TruncationRule(BaseRule):
 
     def applies_to(self, ctx: RuleContext) -> bool:
         return ctx.params.get("cap") is not None
+
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return not configured or column in configured
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         if not isinstance(unit, CellUnit) or not _params.in_scope(unit, ctx):
@@ -228,6 +236,10 @@ class ValueCanonicalizeRule(BaseRule):
 
     def applies_to(self, ctx: RuleContext) -> bool:
         return isinstance(ctx.params.get("mapping"), dict) and bool(ctx.params["mapping"])
+
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return not configured or column in configured
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         if not isinstance(unit, CellUnit) or not _params.in_scope(unit, ctx):
@@ -276,6 +288,10 @@ class TypeMismatchRule(BaseRule):
 
     def applies_to(self, ctx: RuleContext) -> bool:
         return bool(_params.columns(ctx))
+
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return not configured or column in configured
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         if not isinstance(unit, CellUnit) or not _params.in_scope(unit, ctx):

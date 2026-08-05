@@ -108,6 +108,10 @@ class PlaceholderNullRule(BaseRule):
         has_fixer=True,
     )
 
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return not configured or column in configured
+
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         if not isinstance(unit, CellUnit) or not _params.in_scope(unit, ctx):
             return
@@ -141,6 +145,10 @@ class NullVsEmptyRule(BaseRule):
         param_schema={"columns": ParamSpec(type=tuple, default=(), label="Columns")},
         has_fixer=True,
     )
+
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return not configured or column in configured
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         if not isinstance(unit, CellUnit) or not _params.in_scope(unit, ctx):

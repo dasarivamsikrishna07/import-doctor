@@ -16,6 +16,7 @@ from importdoctor.domain.models.issue import Issue, Location, LocationScope, Sev
 from importdoctor.domain.rules.base import (
     BaseAccumulatingRule,
     BaseRule,
+    CellUnit,
     ColumnUnit,
     RowUnit,
     RuleContext,
@@ -291,3 +292,68 @@ def test_column_rules_are_routed_by_capability_not_scope_alone() -> None:
 
     assert [r.rule_id for r in plan.streaming] == ["validity.date_format"]
     assert [r.rule_id for r in plan.finalize] == ["validity.date_ambiguous"]
+
+
+class _EmailOnlyRule(BaseRule):
+    """A rule that only ever looks at one column, and counts what it is shown."""
+
+    metadata = RuleMetadata(
+        rule_id="validity.only_email",
+        title="Email only",
+        category=RuleScope.CELL,
+        dimension=Dimension.VALIDITY,
+        default_severity=Severity.INFO,
+        description="targets a single column",
+    )
+
+    def __init__(self) -> None:
+        self.seen: list[str] = []
+
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        return column == "email"
+
+    def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
+        if isinstance(unit, CellUnit):
+            self.seen.append(unit.column)
+        return iter(())
+
+
+def test_cells_of_untargeted_columns_are_never_evaluated() -> None:
+    """Column pruning is what keeps a wide file affordable.
+
+    Without it a rule that only reads one column still pays for every cell of every other
+    column — on a 44-column file that is 43/44 of the work wasted.
+    """
+    dataset = FakeDataset(["email", "city", "notes"], [["a@b.com", "Boston", "x"]] * 5)
+    rule = _EmailOnlyRule()
+
+    RuleEngine().run(dataset, (rule,), NeverCancel())
+
+    assert set(rule.seen) == {"email"}
+    assert len(rule.seen) == 5  # five rows of one column, not fifteen cells
+
+
+def test_column_units_are_pruned_too() -> None:
+    seen: list[str] = []
+
+    class _OneColumn(BaseRule):
+        metadata = RuleMetadata(
+            rule_id="consistency.one_column",
+            title="One column",
+            category=RuleScope.COLUMN,
+            dimension=Dimension.CONSISTENCY,
+            default_severity=Severity.INFO,
+            description="targets a single column",
+        )
+
+        def targets_column(self, column: str, ctx: RuleContext) -> bool:
+            return column == "city"
+
+        def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
+            if isinstance(unit, ColumnUnit):
+                seen.append(unit.column)
+            return iter(())
+
+    RuleEngine().run(FakeDataset(["email", "city"], [["a", "b"]]), (_OneColumn(),), NeverCancel())
+
+    assert seen == ["city"]

@@ -66,6 +66,10 @@ class CurrencyCleanupRule(BaseRule):
         has_fixer=True,
     )
 
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return not configured or column in configured
+
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         if not isinstance(unit, CellUnit) or not _params.in_scope(unit, ctx):
             return
@@ -105,6 +109,10 @@ class NumberCleanupRule(BaseRule):
         has_fixer=True,
     )
 
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return not configured or column in configured
+
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         if not isinstance(unit, CellUnit) or not _params.in_scope(unit, ctx):
             return
@@ -141,6 +149,10 @@ class ScientificNotationRule(BaseRule):
         param_schema={"columns": ParamSpec(type=tuple, default=(), label="Columns")},
         has_fixer=True,
     )
+
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return not configured or column in configured
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         if not isinstance(unit, CellUnit) or not _params.in_scope(unit, ctx):
@@ -183,6 +195,10 @@ class PrecisionOverflowRule(BaseRule):
 
     def applies_to(self, ctx: RuleContext) -> bool:
         return ctx.params.get("max_decimals") is not None
+
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return not configured or column in configured
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         if not isinstance(unit, CellUnit) or not _params.in_scope(unit, ctx):
@@ -236,6 +252,9 @@ class BooleanFormatRule(BaseRule):
 
     def applies_to(self, ctx: RuleContext) -> bool:
         return bool(_params.columns(ctx))
+
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        return column in _params.columns(ctx)
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         if not isinstance(unit, CellUnit) or unit.column not in _params.columns(ctx):

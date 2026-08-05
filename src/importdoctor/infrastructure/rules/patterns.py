@@ -58,6 +58,13 @@ class EmailFormatRule(BaseRule):
         has_fixer=True,
     )
 
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        if configured:
+            return column in configured
+        lowered = column.lower()
+        return "email" in lowered or "e-mail" in lowered
+
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         cell = _cell(unit)
         if cell is None:
@@ -114,6 +121,12 @@ class PhoneFormatRule(BaseRule):
         has_fixer=True,
     )
 
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        if configured:
+            return column in configured
+        return any(hint in column.lower() for hint in ("phone", "tel", "mobile", "fax"))
+
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         cell = _cell(unit)
         if cell is None:
@@ -149,6 +162,12 @@ class UrlFormatRule(BaseRule):
         param_schema={"columns": ParamSpec(type=tuple, default=(), label="Columns")},
         has_fixer=True,
     )
+
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        if configured:
+            return column in configured
+        return any(hint in column.lower() for hint in ("url", "website", "link", "site"))
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         cell = _cell(unit)
@@ -198,6 +217,10 @@ class RegexConstraintRule(BaseRule):
     def applies_to(self, ctx: RuleContext) -> bool:
         return bool(ctx.params.get("pattern"))
 
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return not configured or column in configured
+
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         cell = _cell(unit)
         if cell is None or not _params.in_scope(cell, ctx):
@@ -240,6 +263,10 @@ class EnumAllowedValuesRule(BaseRule):
 
     def applies_to(self, ctx: RuleContext) -> bool:
         return bool(_params.columns(ctx, "values"))
+
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return not configured or column in configured
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         cell = _cell(unit)
@@ -292,6 +319,10 @@ class RangeMinMaxRule(BaseRule):
     def applies_to(self, ctx: RuleContext) -> bool:
         return ctx.params.get("min") is not None or ctx.params.get("max") is not None
 
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return not configured or column in configured
+
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         cell = _cell(unit)
         if cell is None or not _params.in_scope(cell, ctx):
@@ -339,6 +370,10 @@ class LengthConstraintRule(BaseRule):
 
     def applies_to(self, ctx: RuleContext) -> bool:
         return ctx.params.get("min_len") is not None or ctx.params.get("max_len") is not None
+
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return not configured or column in configured
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         cell = _cell(unit)
@@ -390,6 +425,10 @@ class CharsetConstraintRule(BaseRule):
         default_enabled=False,
     )
 
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return not configured or column in configured
+
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         cell = _cell(unit)
         if cell is None or not _params.in_scope(cell, ctx):
@@ -429,6 +468,10 @@ class ChecksumRule(BaseRule):
 
     def applies_to(self, ctx: RuleContext) -> bool:
         return bool(_params.columns(ctx))
+
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return not configured or column in configured
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         cell = _cell(unit)

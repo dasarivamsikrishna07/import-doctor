@@ -66,6 +66,10 @@ class CollapseInternalWhitespaceRule(BaseRule):
         has_fixer=True,
     )
 
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return not configured or column in configured
+
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         cell = _text_cell(unit, ctx)
         if cell is None:
@@ -99,6 +103,10 @@ class NonBreakingSpaceRule(BaseRule):
         param_schema={"columns": ParamSpec(type=tuple, default=(), label="Columns")},
         has_fixer=True,
     )
+
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return not configured or column in configured
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         cell = _text_cell(unit, ctx)
@@ -136,6 +144,10 @@ class ZeroWidthRule(BaseRule):
         has_fixer=True,
     )
 
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return not configured or column in configured
+
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         cell = _text_cell(unit, ctx)
         if cell is None:
@@ -169,6 +181,10 @@ class LineBreakInCellRule(BaseRule):
         },
         has_fixer=True,
     )
+
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return not configured or column in configured
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         cell = _text_cell(unit, ctx)
@@ -210,6 +226,10 @@ class UnicodeNormalizeRule(BaseRule):
         has_fixer=True,
     )
 
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return not configured or column in configured
+
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         cell = _text_cell(unit, ctx)
         if cell is None:
@@ -247,6 +267,10 @@ class MojibakeRule(BaseRule):
         param_schema={"columns": ParamSpec(type=tuple, default=(), label="Columns")},
         has_fixer=True,
     )
+
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return not configured or column in configured
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         cell = _text_cell(unit, ctx)
@@ -291,6 +315,10 @@ class EmailLowercaseRule(BaseRule):
         param_schema={"columns": ParamSpec(type=tuple, default=(), label="Columns")},
         has_fixer=True,
     )
+
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return column in configured if configured else "email" in column.lower()
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         cell = _text_cell(unit, ctx)

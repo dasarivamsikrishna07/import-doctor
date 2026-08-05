@@ -66,6 +66,10 @@ class DateInvalidRule(BaseRule):
         param_schema={"columns": ParamSpec(type=tuple, default=(), label="Columns")},
     )
 
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return column in configured if configured else _is_date_column(column)
+
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         if not isinstance(unit, CellUnit) or not _targets(unit, ctx):
             return
@@ -99,6 +103,10 @@ class DateFormatRule(BaseRule):
         },
         has_fixer=True,
     )
+
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return column in configured if configured else _is_date_column(column)
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         if not isinstance(unit, CellUnit) or not _targets(unit, ctx):
@@ -144,6 +152,10 @@ class DateRangeSanityRule(BaseRule):
         },
     )
 
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        configured = _params.columns(ctx)
+        return column in configured if configured else _is_date_column(column)
+
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         if not isinstance(unit, CellUnit) or not _targets(unit, ctx):
             return
@@ -183,6 +195,9 @@ class TimeFormatRule(BaseRule):
 
     def applies_to(self, ctx: RuleContext) -> bool:
         return bool(_params.columns(ctx))
+
+    def targets_column(self, column: str, ctx: RuleContext) -> bool:
+        return column in _params.columns(ctx)
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         if not isinstance(unit, CellUnit) or unit.column not in _params.columns(ctx):
