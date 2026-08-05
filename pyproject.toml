@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "importdoctor"
-version = "0.1.0"
+version = "0.9.0"
 description = "Offline desktop data quality platform: validate and repair CSV/Excel/JSON/XML."
 requires-python = ">=3.12"
 # Runtime dependencies per docs/09-adr/ADR-004-parsing-libraries.md.

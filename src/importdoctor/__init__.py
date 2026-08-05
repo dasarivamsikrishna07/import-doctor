@@ -7,4 +7,4 @@ This is the application package root. The codebase follows a hexagonal architect
 
 from __future__ import annotations
 
-__version__ = "0.1.0"
+__version__ = "0.9.0"

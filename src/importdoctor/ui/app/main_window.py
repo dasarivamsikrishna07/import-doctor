@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from functools import partial
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QAction
+from PySide6.QtCore import QMimeData, Qt, Signal
+from PySide6.QtGui import QAction, QDragEnterEvent, QDropEvent
 from PySide6.QtWidgets import QMainWindow, QStackedWidget, QWidget
 
 from importdoctor.constants import APP_NAME
@@ -42,6 +42,7 @@ class MainWindow(QMainWindow):
     findDuplicatesRequested = Signal()  # Tools -> Find duplicates (controller runs detection)
     prepareForSystemRequested = Signal()  # Tools -> Prepare for system (template picker)
     normalizeHeadersRequested = Signal()  # Tools -> Normalize headers
+    showShortcutsRequested = Signal()  # Help -> Keyboard shortcuts (opens the command palette)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -51,6 +52,9 @@ class MainWindow(QMainWindow):
         self._tasks = TaskManager(self)
         self._commands = CommandRegistry(self)
         self._shortcuts = ShortcutManager(self)
+
+        self._app_version = "unknown"
+        self.setAcceptDrops(True)
 
         self._stack = QStackedWidget(self)
         self.setCentralWidget(self._stack)
@@ -147,6 +151,34 @@ class MainWindow(QMainWindow):
         """Switch to the dashboard."""
         self.show_screen("dashboard")
 
+    def set_app_version(self, version: str) -> None:
+        """Tell the shell which version to show in Help -> About."""
+        self._app_version = version
+
+    def show_about(self) -> None:
+        """Open the About dialog."""
+        from importdoctor.ui.dialogs.about_dialog import AboutDialog
+
+        AboutDialog(self._app_version, self).exec()
+
+    # --- drag and drop -----------------------------------------------------------------------
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:
+        """Accept a dragged file so the obvious gesture works."""
+        if _dropped_path(event.mimeData()) is not None:
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dropEvent(self, event: QDropEvent) -> None:
+        """Open the dropped file."""
+        path = _dropped_path(event.mimeData())
+        if path is None:
+            event.ignore()
+            return
+        event.acceptProposedAction()
+        self.openPathRequested.emit(path)
+
     # --- setup -------------------------------------------------------------------------------
 
     def _build_menus(self) -> None:
@@ -155,9 +187,8 @@ class MainWindow(QMainWindow):
         open_action.setShortcut("Ctrl+O")
         open_action.triggered.connect(self.openRequested)
         file_menu.addAction(open_action)
-        import_action = QAction("&Import data…", self)
-        import_action.triggered.connect(self.openRequested)
-        file_menu.addAction(import_action)
+        # "Import data..." used to be a second entry wired to the very same signal as Open,
+        # which gave the menu two differently-named items that did exactly the same thing.
         file_menu.addSeparator()
         open_session_action = QAction("Open &session…", self)
         open_session_action.setShortcut("Ctrl+Shift+O")
@@ -206,6 +237,16 @@ class MainWindow(QMainWindow):
         headers_action = QAction("&Normalize headers", self)
         headers_action.triggered.connect(self.normalizeHeadersRequested)
         tools_menu.addAction(headers_action)
+
+        help_menu = self.menuBar().addMenu("&Help")
+        shortcuts_action = QAction("&Keyboard shortcuts", self)
+        shortcuts_action.setShortcut("Ctrl+/")
+        shortcuts_action.triggered.connect(self.showShortcutsRequested)
+        help_menu.addAction(shortcuts_action)
+        help_menu.addSeparator()
+        about_action = QAction(f"&About {APP_NAME}", self)
+        about_action.triggered.connect(self.show_about)
+        help_menu.addAction(about_action)
 
         view_menu = self.menuBar().addMenu("&View")
         for name, label in (
@@ -274,3 +315,17 @@ class MainWindow(QMainWindow):
         """Stop background tasks cleanly on close."""
         self._tasks.shutdown()
         super().closeEvent(event)  # type: ignore[arg-type]
+
+
+def _dropped_path(mime: QMimeData) -> str | None:
+    """The single local file being dropped, or ``None`` if this is not one.
+
+    Multi-file drops are declined rather than silently opening only the first: the app works on
+    one source at a time, and quietly ignoring the rest would look like data loss.
+    """
+    if not mime.hasUrls():
+        return None
+    urls = [url for url in mime.urls() if url.isLocalFile()]
+    if len(urls) != 1:
+        return None
+    return urls[0].toLocalFile()

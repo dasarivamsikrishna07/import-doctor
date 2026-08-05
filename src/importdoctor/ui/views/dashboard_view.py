@@ -26,6 +26,12 @@ from importdoctor.ui.views.health_panel import HealthPanel
 
 _PATH_ROLE = Qt.ItemDataRole.UserRole
 
+_EMPTY_RECENT = (
+    "Files you open will appear here.\n\n"
+    "Open one with the button above, or drag a CSV, Excel, JSON, or XML file "
+    "anywhere onto this window."
+)
+
 
 class DashboardView(QWidget):
     """The dashboard: quick actions, a recent-sources list, and the health panel."""
@@ -60,8 +66,17 @@ class DashboardView(QWidget):
         left.addWidget(QLabel("Recent", self))
         self._recent = QListWidget(self)
         self._recent.setObjectName("RecentList")
+        self._recent.setAccessibleName("Recently opened files")
         self._recent.itemActivated.connect(self._emit_recent)
         left.addWidget(self._recent, 1)
+
+        # A first-run user saw a blank box under a "Recent" heading with nothing to explain
+        # it. Say what goes there and what to do instead.
+        self._recent_empty = QLabel(_EMPTY_RECENT, self)
+        self._recent_empty.setObjectName("RecentEmpty")
+        self._recent_empty.setWordWrap(True)
+        self._recent_empty.setAlignment(Qt.AlignmentFlag.AlignTop)
+        left.addWidget(self._recent_empty, 1)
 
         # Right column: health panel.
         self._health = HealthPanel(self)
@@ -70,8 +85,11 @@ class DashboardView(QWidget):
         root.addWidget(self._health, 1)
 
     def set_recent(self, sources: Sequence[SourceRef]) -> None:
-        """Populate the recent-sources list, most-recent first."""
+        """Populate the recent-sources list, most-recent first (or show the empty state)."""
         self._recent.clear()
+        has_any = bool(sources)
+        self._recent.setVisible(has_any)
+        self._recent_empty.setVisible(not has_any)
         for ref in sources:
             label = ref.display_name or ref.path
             item = QListWidgetItem(label, self._recent)
