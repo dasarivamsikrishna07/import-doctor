@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QModelIndex, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from importdoctor.application.quality.issue_groups import summarize
 from importdoctor.domain.models.issue import Issue, Severity
 from importdoctor.ui.models.issue_filter_proxy import IssueFilterProxy
 from importdoctor.ui.models.issue_list_model import IssueListModel
@@ -64,6 +65,7 @@ class IssueExplorerView(QWidget):
         self._table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self._table.setSortingEnabled(True)
         self._table.selectionModel().selectionChanged.connect(self._emit_selection)
+        self._table.activated.connect(self._toggle_row)
         layout.addWidget(self._table, 1)
 
         self._bulk = BulkActionBar(self)
@@ -73,6 +75,15 @@ class IssueExplorerView(QWidget):
     def set_issues(self, issues: Sequence[Issue]) -> None:
         """Replace all issues and refresh the count."""
         self._model.set_issues(issues)
+        self._refresh_count()
+
+    def set_grouped_issues(self, issues: Sequence[Issue]) -> None:
+        """Show the grouped view: large cosmetic groups become one expandable summary row.
+
+        Used once a run finishes. Streaming keeps the flat list so the user sees findings
+        arrive live; grouping only makes sense once the totals are known.
+        """
+        self._model.set_grouped(summarize(issues).groups)
         self._refresh_count()
 
     def append_batch(self, issues: Sequence[Issue]) -> None:
@@ -96,6 +107,13 @@ class IssueExplorerView(QWidget):
         allowed = {sev for sev, box in self._severity_boxes.items() if box.isChecked()}
         self._proxy.set_severities(allowed)
         self._refresh_count()
+
+    def _toggle_row(self, index: QModelIndex) -> None:
+        """Expand or collapse a summary row when the user activates it."""
+        source = self._proxy.mapToSource(index)
+        if self._model.is_summary_row(source.row()):
+            self._model.toggle_group(source.row())
+            self._refresh_count()
 
     def _emit_selection(self) -> None:
         self.issueSelected.emit(self.selected_issue())

@@ -302,6 +302,10 @@ class WorkspaceController(QObject):
             total_issues=len(self._issues),
         )
         self._health_score = score
+        # Streaming showed findings arriving one by one; now the totals are known, replace that
+        # with the grouped view so a file with tens of thousands of cosmetic findings is still
+        # readable. Every issue stays available for highlighting, fixing, and drill-down.
+        self._validation_view.explorer.set_grouped_issues(self._issues)
         self._validation_view.on_finished(len(self._issues), score)
         self._data_grid.highlight_issues(self._issues)
         self._refresh_quality()
@@ -711,6 +715,8 @@ class WorkspaceController(QObject):
             prep.report.rule_results, rows, self._clock(), total_issues=len(self._issues)
         )
         self._health_score = score
+        # Grouped now the totals are known (see _on_validated).
+        self._validation_view.explorer.set_grouped_issues(self._issues)
         self._validation_view.on_finished(len(self._issues), score)
         self._data_grid.highlight_issues(self._issues)
         self._refresh_quality()
@@ -792,6 +798,8 @@ class WorkspaceController(QObject):
             prep.report.rule_results, rows, self._clock(), total_issues=len(self._issues)
         )
         self._health_score = score
+        # Grouped now the totals are known (see _on_validated).
+        self._validation_view.explorer.set_grouped_issues(self._issues)
         self._validation_view.on_finished(len(self._issues), score)
         self._data_grid.highlight_issues(self._issues)
         self._validation_view.show_readiness(banner)
