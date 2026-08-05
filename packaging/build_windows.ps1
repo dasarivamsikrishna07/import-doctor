@@ -11,9 +11,14 @@ if ($env:SIGN_PFX -and $env:SIGN_PW) {
         /td SHA256 dist/ImportDoctor/ImportDoctor.exe
 }
 
+# Keep the installer version identical to the package metadata; two sources of truth here
+# means shipping a setup.exe whose version disagrees with the app it installs.
+$version = (python -c "import importdoctor; print(importdoctor.__version__)").Trim()
+
 if (Get-Command iscc -ErrorAction SilentlyContinue) {
-    iscc packaging/importdoctor.iss   # Inno Setup script (references dist/ImportDoctor)
-    Write-Host "Built Windows installer in dist/"
+    iscc /DAppVersion=$version packaging/importdoctor.iss
+    Write-Host "Built Windows installer in dist/ (version $version)"
 } else {
     Write-Host "Inno Setup (iscc) not found; bundle is at dist/ImportDoctor (skipping installer)"
+    Write-Host "Install it from https://jrsoftware.org/isdl.php to produce a setup.exe"
 }
