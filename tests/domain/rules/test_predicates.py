@@ -191,3 +191,11 @@ def test_parse_time_of_day_rejects_an_out_of_range_time() -> None:
 def test_is_numeric_matches_parse_number() -> None:
     assert p.is_numeric("1,234.56") is True
     assert p.is_numeric("hello") is False
+
+
+@pytest.mark.parametrize("value", ["Jan 15 2020", "January 15 2020", "Jan 15, 2020"])
+def test_month_name_dates_parse_with_or_without_a_comma(value: str) -> None:
+    """Real exports omit the comma; treating those as unparseable reported valid dates as typos."""
+    parsed = p.parse_date(value)
+    assert parsed is not None
+    assert parsed.isoformat() == "2020-01-15"

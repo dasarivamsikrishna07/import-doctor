@@ -74,6 +74,10 @@ DATE_FORMATS: tuple[str, ...] = (
     "%d %B %Y",
     "%b %d, %Y",
     "%B %d, %Y",
+    # The comma is optional in practice; without these, "Jan 15 2020" parses as nothing and
+    # gets reported as an impossible date, which is worse than not checking it at all.
+    "%b %d %Y",
+    "%B %d %Y",
 )
 
 TIME_FORMATS: tuple[str, ...] = ("%H:%M:%S", "%H:%M", "%I:%M:%S %p", "%I:%M %p")
