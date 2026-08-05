@@ -8,7 +8,7 @@ and checksum. All CELL-scoped and stateless; the parsing lives in
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator
 
 from importdoctor.domain.models.health import Dimension
 from importdoctor.domain.models.issue import (
@@ -29,21 +29,7 @@ from importdoctor.domain.rules.base import (
     WorkUnit,
     register,
 )
-
-
-def _columns_param(ctx: RuleContext, key: str = "columns") -> tuple[str, ...]:
-    """The columns a rule is scoped to; empty means "every column"."""
-    raw = ctx.params.get(key, ())
-    if isinstance(raw, str):
-        return (raw,)
-    if isinstance(raw, Sequence):
-        return tuple(str(item) for item in raw)
-    return ()
-
-
-def _in_scope(unit: CellUnit, ctx: RuleContext, key: str = "columns") -> bool:
-    columns = _columns_param(ctx, key)
-    return not columns or unit.column in columns
+from importdoctor.infrastructure.rules import _params
 
 
 def _cell(unit: WorkUnit) -> CellUnit | None:
@@ -76,7 +62,7 @@ class EmailFormatRule(BaseRule):
         cell = _cell(unit)
         if cell is None:
             return
-        columns = _columns_param(ctx)
+        columns = _params.columns(ctx)
         if columns:
             if cell.column not in columns:
                 return
@@ -132,7 +118,7 @@ class PhoneFormatRule(BaseRule):
         cell = _cell(unit)
         if cell is None:
             return
-        columns = _columns_param(ctx)
+        columns = _params.columns(ctx)
         if columns:
             if cell.column not in columns:
                 return
@@ -168,7 +154,7 @@ class UrlFormatRule(BaseRule):
         cell = _cell(unit)
         if cell is None:
             return
-        columns = _columns_param(ctx)
+        columns = _params.columns(ctx)
         if columns:
             if cell.column not in columns:
                 return
@@ -214,7 +200,7 @@ class RegexConstraintRule(BaseRule):
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         cell = _cell(unit)
-        if cell is None or not _in_scope(cell, ctx):
+        if cell is None or not _params.in_scope(cell, ctx):
             return
         pattern = str(ctx.params.get("pattern", ""))
         try:
@@ -253,13 +239,13 @@ class EnumAllowedValuesRule(BaseRule):
     )
 
     def applies_to(self, ctx: RuleContext) -> bool:
-        return bool(_columns_param(ctx, "values"))
+        return bool(_params.columns(ctx, "values"))
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         cell = _cell(unit)
-        if cell is None or not _in_scope(cell, ctx):
+        if cell is None or not _params.in_scope(cell, ctx):
             return
-        allowed = _columns_param(ctx, "values")
+        allowed = _params.columns(ctx, "values")
         text = p.as_text(cell.value)
         if text is None:
             return
@@ -308,7 +294,7 @@ class RangeMinMaxRule(BaseRule):
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         cell = _cell(unit)
-        if cell is None or not _in_scope(cell, ctx):
+        if cell is None or not _params.in_scope(cell, ctx):
             return
         text = p.as_text(cell.value)
         if text is None:
@@ -356,7 +342,7 @@ class LengthConstraintRule(BaseRule):
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         cell = _cell(unit)
-        if cell is None or not _in_scope(cell, ctx):
+        if cell is None or not _params.in_scope(cell, ctx):
             return
         text = p.as_text(cell.value)
         if text is None:
@@ -406,7 +392,7 @@ class CharsetConstraintRule(BaseRule):
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         cell = _cell(unit)
-        if cell is None or not _in_scope(cell, ctx):
+        if cell is None or not _params.in_scope(cell, ctx):
             return
         text = p.as_text(cell.value)
         if text is None:
@@ -442,11 +428,11 @@ class ChecksumRule(BaseRule):
     )
 
     def applies_to(self, ctx: RuleContext) -> bool:
-        return bool(_columns_param(ctx))
+        return bool(_params.columns(ctx))
 
     def evaluate(self, unit: WorkUnit, ctx: RuleContext) -> Iterator[Issue]:
         cell = _cell(unit)
-        if cell is None or not _in_scope(cell, ctx):
+        if cell is None or not _params.in_scope(cell, ctx):
             return
         text = p.as_text(cell.value)
         if text is None or p.luhn_valid(text):

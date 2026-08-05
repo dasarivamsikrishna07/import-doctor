@@ -276,3 +276,18 @@ def test_finalize_issues_are_streamed_in_batches() -> None:
 
     assert sum(batches) == 50  # one issue per repeated value
     assert len(batches) > 1  # flushed progressively rather than all at the end
+
+
+def test_column_rules_are_routed_by_capability_not_scope_alone() -> None:
+    """A COLUMN rule goes to whichever phase it has the methods for.
+
+    COLUMN is a streaming scope, but a rule needing the whole column before it can judge
+    implements the accumulating protocol instead. Routing on scope alone would plan it into
+    the streaming phase and then call an evaluate() it does not have.
+    """
+    from importdoctor.infrastructure.rules.dates import DateAmbiguousRule, DateFormatRule
+
+    plan = build_plan((DateAmbiguousRule(), DateFormatRule()))
+
+    assert [r.rule_id for r in plan.streaming] == ["validity.date_format"]
+    assert [r.rule_id for r in plan.finalize] == ["validity.date_ambiguous"]

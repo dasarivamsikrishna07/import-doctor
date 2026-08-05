@@ -8,9 +8,18 @@ from __future__ import annotations
 
 from importdoctor.infrastructure.rules import (
     completeness,
+    dates,
     non_printable,
+    numbers,
     patterns,
     whitespace,
 )
 
-__all__ = ["completeness", "non_printable", "patterns", "whitespace"]
+__all__ = [
+    "completeness",
+    "dates",
+    "non_printable",
+    "numbers",
+    "patterns",
+    "whitespace",
+]
