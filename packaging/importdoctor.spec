@@ -59,6 +59,7 @@ exe = EXE(
     strip=False,
     upx=False,
     console=False,
+    icon=str(Path(SPECPATH).parent / "src" / "importdoctor" / "ui" / "assets" / "app.ico"),
 )
 coll = COLLECT(
     exe,

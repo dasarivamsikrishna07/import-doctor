@@ -30,7 +30,7 @@ dev = ["mypy", "ruff", "import-linter", "pytest", "pytest-cov", "pytest-qt", "py
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/importdoctor"]
-artifacts = ["*.qss", "*.json", "py.typed"]
+artifacts = ["*.qss", "*.json", "*.ico", "*.png", "py.typed"]
 
 [tool.ruff]
 line-length = 100
@@ -47,6 +47,8 @@ select = ["E", "F", "I", "UP", "B", "S", "ANN", "RUF"]
 "src/importdoctor/infrastructure/parsers/xlsx_parser.py" = ["ANN401"]
 "src/importdoctor/infrastructure/parsers/xls_parser.py" = ["ANN401"]
 "src/importdoctor/infrastructure/parsers/xml_parser.py" = ["ANN401"]
+# One-off dev scripts; not shipped, and their output is committed.
+"tools/**" = ["S101", "ANN"]
 # Benchmarks are dev tooling: asserts are determinism guards; RNG is for data shape, not crypto.
 "benchmarks/**" = ["S101", "S311"]
 
