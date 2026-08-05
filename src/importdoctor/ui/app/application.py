@@ -11,8 +11,10 @@ from collections.abc import Sequence
 
 from PySide6.QtWidgets import QApplication
 
+from importdoctor import __version__
 from importdoctor.application.config.settings import Settings
 from importdoctor.constants import APP_NAME, ORG_NAME
+from importdoctor.ui.assets import app_icon
 from importdoctor.ui.themes.theme_manager import ThemeManager
 
 
@@ -23,6 +25,11 @@ class ImportDoctorApp(QApplication):
         super().__init__(list(argv) if argv is not None else [])
         self.setApplicationName(APP_NAME)
         self.setOrganizationName(ORG_NAME)
+        self.setApplicationVersion(__version__)
+        icon = app_icon()
+        if not icon.isNull():
+            # Without this the taskbar, title bar and alt-tab all show a generic placeholder.
+            self.setWindowIcon(icon)
         self._theme_manager = ThemeManager(self, settings)
         self._theme_manager.apply_from_settings()
 

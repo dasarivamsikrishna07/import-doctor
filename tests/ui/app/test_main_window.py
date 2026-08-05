@@ -189,3 +189,15 @@ def test_open_and_import_are_not_two_names_for_the_same_action(qtbot) -> None:
 
     labels = [a.text().replace("&", "") for a in window.findChildren(QAction)]
     assert labels.count("Import data…") == 0
+
+
+def test_application_has_an_icon(qapp) -> None:
+    """The built exe and the taskbar showed a generic placeholder before this."""
+    assert not qapp.windowIcon().isNull()
+    assert 16 in {size.width() for size in qapp.windowIcon().availableSizes()}
+
+
+def test_application_reports_its_version(qapp) -> None:
+    from importdoctor import __version__
+
+    assert qapp.applicationVersion() == __version__
