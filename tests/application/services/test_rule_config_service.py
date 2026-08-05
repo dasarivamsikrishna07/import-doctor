@@ -39,9 +39,14 @@ def test_required_field_exposes_collection_param(tmp_path: Path) -> None:
     assert param.type_name == "collection"
 
 
+def _all_default_on(service) -> set[str]:
+    """The ids that ship enabled — the starting point for "everything except X"."""
+    return {v.rule_id for v in service.list_rules() if v.enabled_by_default}
+
+
 def test_disable_and_persist_across_instances(tmp_path: Path) -> None:
     service, _ = _service(tmp_path)
-    service.save(disabled_ids=["whitespace.trim"], params={})
+    service.save(enabled_ids=_all_default_on(service) - {"whitespace.trim"}, params={})
     assert "whitespace.trim" not in service.enabled_rule_ids()
     # a fresh service over the same store still sees it disabled (survives "restart")
     reloaded = RuleConfigService(
@@ -55,7 +60,7 @@ def test_save_params_are_coerced_and_persisted(tmp_path: Path) -> None:
     service, _ = _service(tmp_path)
     # collection param supplied as a comma-separated string -> tuple, stored as JSON list
     service.save(
-        disabled_ids=[],
+        enabled_ids=_all_default_on(service),
         params={"completeness.required_missing": {"required_columns": "email, name"}},
     )
     effective = service.effective_params("completeness.required_missing")
@@ -67,17 +72,17 @@ def test_save_params_are_coerced_and_persisted(tmp_path: Path) -> None:
 def test_unknown_rules_and_params_are_ignored_on_save(tmp_path: Path) -> None:
     service, _ = _service(tmp_path)
     service.save(
-        disabled_ids=["no.such.rule"],
+        enabled_ids=_all_default_on(service) | {"no.such.rule"},
         params={"completeness.required_missing": {"bogus": 1}, "no.such.rule": {"x": 1}},
     )
     assert "no.such.rule" not in service.enabled_rule_ids()  # ignored (not registered)
-    assert service.enabled_rule_ids() == frozenset(v.rule_id for v in service.list_rules())
+    assert service.enabled_rule_ids() == frozenset(_all_default_on(service))
 
 
 def test_reset_defaults_clears_overrides(tmp_path: Path) -> None:
     service, _ = _service(tmp_path)
     service.save(
-        disabled_ids=["whitespace.trim"],
+        enabled_ids=_all_default_on(service) - {"whitespace.trim"},
         params={"completeness.required_missing": {"required_columns": "a"}},
     )
     service.reset_defaults()
@@ -147,7 +152,7 @@ def test_coercion_collection_from_various_inputs(tmp_path: Path) -> None:
 def test_save_stores_collection_as_json_list(tmp_path: Path) -> None:
     service, settings = _service(tmp_path)
     service.save(
-        disabled_ids=[],
+        enabled_ids=_all_default_on(service),
         params={"completeness.required_missing": {"required_columns": ("email", "name")}},
     )
     # persisted form is a JSON-friendly list (tuples are not JSON types)
@@ -155,3 +160,66 @@ def test_save_stores_collection_as_json_list(tmp_path: Path) -> None:
         "email",
         "name",
     ]
+
+
+def test_opt_in_rules_do_not_run_unless_the_user_turns_them_on(tmp_path: Path) -> None:
+    """default_enabled was declared on every rule and read by nothing.
+
+    Rules that ship off are opt-in because they need configuration or are too noisy to run
+    unasked; running them regardless made the results unusable on real files.
+    """
+    service, _ = _service(tmp_path)
+
+    running = service.enabled_rule_ids()
+    opt_in = {v.rule_id for v in service.list_rules() if not v.enabled_by_default}
+
+    assert opt_in, "the fixture should include at least one opt-in rule"
+    assert opt_in.isdisjoint(running)
+
+
+def test_an_opt_in_rule_can_be_turned_on_and_survives_a_restart(tmp_path: Path) -> None:
+    """ "Not disabled" could not express "turned on", so opt-in rules were unreachable."""
+    service, _ = _service(tmp_path)
+    opt_in = sorted(v.rule_id for v in service.list_rules() if not v.enabled_by_default)[0]
+
+    service.save(enabled_ids=_all_default_on(service) | {opt_in}, params={})
+
+    assert opt_in in service.enabled_rule_ids()
+    assert _service(tmp_path)[0].is_enabled(opt_in) is True
+
+
+def test_turning_an_opt_in_rule_back_off_forgets_it(tmp_path: Path) -> None:
+    service, _ = _service(tmp_path)
+    opt_in = sorted(v.rule_id for v in service.list_rules() if not v.enabled_by_default)[0]
+
+    service.save(enabled_ids=_all_default_on(service) | {opt_in}, params={})
+    service.save(enabled_ids=_all_default_on(service), params={})
+
+    assert opt_in not in service.enabled_rule_ids()
+
+
+def test_only_deviations_from_the_defaults_are_stored(tmp_path: Path) -> None:
+    """Storing the ticked set verbatim would freeze today's defaults into the settings file.
+
+    A later release that turns a rule on by default must reach users who never touched it.
+    """
+    service, settings = _service(tmp_path)
+
+    service.save(enabled_ids=_all_default_on(service), params={})
+
+    assert settings.disabled_rules == ()
+    assert settings.enabled_rules == ()
+
+
+def test_list_rules_reports_both_the_current_and_default_state(tmp_path: Path) -> None:
+    service, _ = _service(tmp_path)
+
+    views = {v.rule_id: v for v in service.list_rules()}
+    opt_in = next(v for v in views.values() if not v.enabled_by_default)
+
+    assert opt_in.enabled is False
+    assert opt_in.enabled_by_default is False
+
+
+def test_is_enabled_is_false_for_an_unknown_rule(tmp_path: Path) -> None:
+    assert _service(tmp_path)[0].is_enabled("no.such.rule") is False

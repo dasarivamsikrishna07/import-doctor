@@ -528,7 +528,7 @@ class WorkspaceController(QObject):
     def _persist_rule_settings(self) -> None:
         """Save the view's working copy through the service, then reflect the coerced result."""
         try:
-            self._rule_config.save(self._rule_manager.disabled_ids(), self._rule_manager.params())
+            self._rule_config.save(self._rule_manager.enabled_ids(), self._rule_manager.params())
         except Exception as exc:  # surfaced as a plain message; nothing is half-saved
             self._on_failed(exc)
             return

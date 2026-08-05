@@ -44,6 +44,9 @@ class RuleView:
     dimension: str  # data-quality "category"
     scope: str  # RuleScope
     enabled: bool
+    #: Whether the rule ships on. A rule that is off by default is opt-in: it needs
+    #: configuration or is too noisy to run unasked, and the Rule Manager says so.
+    enabled_by_default: bool
     has_fixer: bool
     params: tuple[RuleParamView, ...]
 
@@ -81,12 +84,30 @@ class RuleConfigService:
         )
 
     def is_enabled(self, rule_id: str) -> bool:
-        return rule_id not in set(self._settings.disabled_rules)
+        try:
+            meta = self._registry.metadata(rule_id)
+        except Exception:
+            return False
+        return self._is_on(
+            meta, set(self._settings.disabled_rules), set(self._settings.enabled_rules)
+        )
 
     def enabled_rule_ids(self) -> frozenset[str]:
-        """Ids of rules that should run (all registered rules minus the disabled set)."""
+        """Ids of the rules that should run.
+
+        A rule runs when it ships on and the user has not turned it off, or when it ships off
+        and the user has turned it on. ``default_enabled`` was previously declared on every rule
+        and read by nothing, so opt-in rules ran regardless of their own declaration.
+        """
         disabled = set(self._settings.disabled_rules)
-        return frozenset(m.rule_id for m in self._metadata() if m.rule_id not in disabled)
+        enabled = set(self._settings.enabled_rules)
+        return frozenset(m.rule_id for m in self._metadata() if self._is_on(m, disabled, enabled))
+
+    @staticmethod
+    def _is_on(meta: RuleMetadata, disabled: set[str], enabled: set[str]) -> bool:
+        if meta.rule_id in disabled:
+            return False
+        return meta.default_enabled or meta.rule_id in enabled
 
     def effective_params(self, rule_id: str) -> dict[str, object]:
         """Stored params overlaid on the schema defaults, coerced to declared types."""
@@ -109,6 +130,7 @@ class RuleConfigService:
     def list_rules(self) -> tuple[RuleView, ...]:
         """View-models for every registered rule, sorted by id (deterministic)."""
         disabled = set(self._settings.disabled_rules)
+        explicitly_enabled = set(self._settings.enabled_rules)
         views: list[RuleView] = []
         for meta in self._metadata():
             effective = self.effective_params(meta.rule_id)
@@ -134,7 +156,8 @@ class RuleConfigService:
                     severity=meta.default_severity.value,
                     dimension=meta.dimension.value,
                     scope=meta.category.value,
-                    enabled=meta.rule_id not in disabled,
+                    enabled=self._is_on(meta, disabled, explicitly_enabled),
+                    enabled_by_default=meta.default_enabled,
                     has_fixer=meta.has_fixer,
                     params=params,
                 )
@@ -145,12 +168,24 @@ class RuleConfigService:
 
     def save(
         self,
-        disabled_ids: Collection[str],
+        enabled_ids: Collection[str],
         params: Mapping[str, Mapping[str, object]],
     ) -> None:
-        """Persist enable-state and parameters (unknown rules/params ignored; values coerced)."""
+        """Persist enable-state and parameters (unknown rules/params ignored; values coerced).
+
+        ``enabled_ids`` is the set the user has ticked. Both stored sets are derived from it, so
+        there is one source of truth: a rule that ships on and is not ticked becomes disabled,
+        and a rule that ships off and is ticked becomes explicitly enabled. Storing only the
+        deviations keeps a settings file portable across releases that change a rules default.
+        """
         known = {m.rule_id: m for m in self._metadata()}
-        self._settings.disabled_rules = tuple(rid for rid in disabled_ids if rid in known)
+        ticked = {rid for rid in enabled_ids if rid in known}
+        self._settings.disabled_rules = tuple(
+            rid for rid, meta in known.items() if meta.default_enabled and rid not in ticked
+        )
+        self._settings.enabled_rules = tuple(
+            rid for rid, meta in known.items() if not meta.default_enabled and rid in ticked
+        )
 
         cleaned: dict[str, dict[str, object]] = {}
         for rule_id, meta in known.items():
@@ -166,6 +201,7 @@ class RuleConfigService:
     def reset_defaults(self) -> None:
         """Clear all rule enable/disable overrides and custom parameters."""
         self._settings.disabled_rules = ()
+        self._settings.enabled_rules = ()
         self._settings.rule_params = {}
 
     # --- coercion / validation ---------------------------------------------------------------

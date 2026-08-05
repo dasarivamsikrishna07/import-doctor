@@ -16,6 +16,7 @@ def _views() -> tuple[RuleView, ...]:
             dimension="validity",
             scope="cell",
             enabled=True,
+            enabled_by_default=True,
             has_fixer=True,
             params=(),
         ),
@@ -27,6 +28,7 @@ def _views() -> tuple[RuleView, ...]:
             dimension="completeness",
             scope="cell",
             enabled=True,
+            enabled_by_default=True,
             has_fixer=False,
             params=(
                 RuleParamView(
@@ -50,17 +52,17 @@ def test_populate_lists_all_rules(qtbot) -> None:
     qtbot.addWidget(view)
     view.set_rules(_views())
     assert view._tree.topLevelItemCount() == 2
-    assert view.disabled_ids() == set()
+    assert view.enabled_ids() == {"whitespace.trim", "completeness.required_missing"}
 
 
-def test_toggle_updates_disabled_ids(qtbot) -> None:
+def test_toggle_updates_enabled_ids(qtbot) -> None:
     view = RuleManagerView()
     qtbot.addWidget(view)
     view.set_rules(_views())
     view.set_rule_enabled("whitespace.trim", False)
-    assert view.disabled_ids() == {"whitespace.trim"}
+    assert "whitespace.trim" not in view.enabled_ids()
     view.set_rule_enabled("whitespace.trim", True)
-    assert view.disabled_ids() == set()
+    assert "whitespace.trim" in view.enabled_ids()
 
 
 def test_collection_param_editor_updates_working_copy(qtbot) -> None:

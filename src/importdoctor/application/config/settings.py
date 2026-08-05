@@ -121,6 +121,20 @@ class Settings:
         self._c.set("engine/disabled_rules", sorted(set(value)))
 
     @property
+    def enabled_rules(self) -> tuple[str, ...]:
+        """Rules the user switched **on** that ship switched off.
+
+        Kept separate from ``disabled_rules`` because "not disabled" cannot express "turned on":
+        a rule that is off by default would be indistinguishable from one the user never touched.
+        """
+        value = self._c.get_json("engine/enabled_rules", [])
+        return tuple(str(item) for item in value) if isinstance(value, list) else ()
+
+    @enabled_rules.setter
+    def enabled_rules(self, value: tuple[str, ...]) -> None:
+        self._c.set("engine/enabled_rules", sorted(set(value)))
+
+    @property
     def rule_params(self) -> dict[str, dict[str, object]]:
         value = self._c.get_json("engine/rule_params", {})
         if not isinstance(value, dict):
