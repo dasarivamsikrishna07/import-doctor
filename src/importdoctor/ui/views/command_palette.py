@@ -33,11 +33,13 @@ class CommandPalette(QWidget):
 
         layout = QVBoxLayout(self)
         self._search = QLineEdit(self)
+        self._search.setAccessibleName("Command search")
         self._search.setPlaceholderText("Type a command…")
         self._search.textChanged.connect(self._refresh)
         layout.addWidget(self._search)
 
         self._list = QListWidget(self)
+        self._list.setAccessibleName("Matching commands")
         self._list.itemActivated.connect(self._choose)
         layout.addWidget(self._list, 1)
 

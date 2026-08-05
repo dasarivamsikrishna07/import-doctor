@@ -33,14 +33,22 @@ class TaskCenter(QWidget):
 
         layout = QVBoxLayout(self)
         self._empty = QLabel("No background tasks running", self)
+        self._empty.setAccessibleName("Task list empty state")
         layout.addWidget(self._empty)
 
         self._list = QListWidget(self)
+        self._list.setAccessibleName("Running tasks")
         layout.addWidget(self._list, 1)
 
         controls = QHBoxLayout()
         self._cancel = QPushButton("Cancel selected", self)
+        self._cancel.setAccessibleName("Cancel the selected task")
+        self._cancel.setToolTip("Stop the selected task")
+        self._cancel.setStatusTip("Stop the selected background task")
         self._cancel_all = QPushButton("Cancel all", self)
+        self._cancel_all.setAccessibleName("Cancel every running task")
+        self._cancel_all.setToolTip("Stop every running task")
+        self._cancel_all.setStatusTip("Stop every running background task")
         self._cancel.clicked.connect(self._cancel_selected)
         self._cancel_all.clicked.connect(self._manager.cancel_all)
         controls.addStretch(1)

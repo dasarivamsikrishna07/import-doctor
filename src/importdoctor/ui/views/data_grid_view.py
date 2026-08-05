@@ -36,6 +36,7 @@ class DataGridView(QWidget):
         layout = QVBoxLayout(self)
 
         self._summary = QLabel("No file open", self)
+        self._summary.setAccessibleName("Open file summary")
         layout.addWidget(self._summary)
 
         self._model = DatasetTableModel(parent=self)

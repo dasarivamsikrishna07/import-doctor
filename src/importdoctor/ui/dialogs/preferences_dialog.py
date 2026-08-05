@@ -36,6 +36,8 @@ class PreferencesDialog(QDialog):
         form = QFormLayout()
 
         self._theme = QComboBox(self)
+        self._theme.setAccessibleName("Colour theme")
+        self._theme.setToolTip("Follow the system theme, or pick light or dark")
         self._theme.addItems(_THEMES)
         self._set_combo(self._theme, settings.theme)
 
@@ -45,12 +47,18 @@ class PreferencesDialog(QDialog):
         self._font_scale.setValue(settings.font_scale)
 
         self._high_contrast = QCheckBox("High-contrast mode", self)
+        self._high_contrast.setAccessibleName("High-contrast mode")
+        self._high_contrast.setToolTip("Stronger colour contrast throughout the app")
         self._high_contrast.setChecked(settings.high_contrast)
 
         self._validate_on_open = QCheckBox("Validate automatically after opening a file", self)
+        self._validate_on_open.setAccessibleName("Validate automatically after opening")
+        self._validate_on_open.setToolTip("Run the checks as soon as a file is opened")
         self._validate_on_open.setChecked(settings.validate_on_open)
 
         self._log_level = QComboBox(self)
+        self._log_level.setAccessibleName("Log detail level")
+        self._log_level.setToolTip("How much detail to record in the local log file")
         self._log_level.addItems(_LOG_LEVELS)
         self._set_combo(self._log_level, settings.log_level)
 
