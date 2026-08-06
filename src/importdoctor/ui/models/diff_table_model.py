@@ -15,6 +15,7 @@ from PySide6.QtCore import (
 )
 
 from importdoctor.domain.models.fix import Changeset
+from importdoctor.ui.display import row_number, visible_whitespace
 
 _Index = QModelIndex | QPersistentModelIndex
 
@@ -64,10 +65,15 @@ class DiffTableModel(QAbstractTableModel):
             return edit.fix_type.value
         if role == Qt.ItemDataRole.DisplayRole:
             return (
-                str(edit.ref.row),
+                str(row_number(edit.ref.row)),
                 edit.ref.column,
-                "" if edit.old_value is None else str(edit.old_value),
-                "" if edit.new_value is None else str(edit.new_value),
+                _value(edit.old_value),
+                _value(edit.new_value),
                 edit.fix_type.value,
             )[index.column()]
         return None
+
+
+def _value(value: object) -> str:
+    """A cell value as the diff should show it, with edge whitespace made visible."""
+    return "" if value is None else visible_whitespace(str(value))

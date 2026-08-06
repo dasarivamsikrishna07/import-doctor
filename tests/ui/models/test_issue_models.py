@@ -226,3 +226,10 @@ def test_expanding_a_group_keeps_its_issues_under_the_summary(qtbot) -> None:
     # The summary plus its thirty issues form one unbroken run.
     assert rules[first : first + 31] == ["casing.title_case"] * 31
     assert rules[first + 31] == "casing.email_lowercase"
+
+
+def test_issue_location_reports_a_one_based_row(qtbot) -> None:
+    """The issue list must name the same row the grid and diff do."""
+    model = IssueListModel()
+    model.set_issues([_issue("whitespace.trim", Severity.WARNING, "space", row=0)])
+    assert model.data(model.index(0, 1)) == "row 1, name"

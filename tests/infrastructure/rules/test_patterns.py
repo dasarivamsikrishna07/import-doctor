@@ -48,6 +48,18 @@ def test_email_rule_offers_a_repair_only_when_it_is_safe() -> None:
     assert hopeless[0].suggested_fix is None  # no confident repair, so none offered
 
 
+def test_email_rule_never_invents_an_address_by_deleting_an_inner_space() -> None:
+    """A space inside the local part is ambiguous, not a formatting slip.
+
+    "radia perlman@example.com" used to be "repaired" to radiaperlman@example.com: a valid,
+    deliverable-looking address that nobody has. It could equally be radia.perlman@ or
+    r.perlman@, so the tool must flag it rather than guess.
+    """
+    issues = _run(EmailFormatRule(), "email", "radia perlman@example.com")
+    assert issues != []
+    assert issues[0].suggested_fix is None
+
+
 def test_email_rule_can_be_pointed_at_explicit_columns() -> None:
     assert _run(EmailFormatRule(), "contact", "nope", columns=("contact",)) != []
 

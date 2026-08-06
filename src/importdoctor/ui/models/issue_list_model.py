@@ -26,6 +26,7 @@ from PySide6.QtCore import (
 
 from importdoctor.application.quality.issue_groups import IssueGroup
 from importdoctor.domain.models.issue import Issue, LocationScope
+from importdoctor.ui.display import row_number
 
 _Index = QModelIndex | QPersistentModelIndex
 
@@ -41,10 +42,14 @@ _COLLAPSED_MARKER = "▸"
 
 def _location_text(issue: Issue) -> str:
     loc = issue.location
+    # A cell/row location without a row number would have rendered the word "None" at the user.
+    # Naming just the column is less precise but at least true.
     if loc.scope is LocationScope.CELL:
-        return f"row {loc.row}, {loc.column}"
+        if loc.row is None:
+            return f"column {loc.column}"
+        return f"row {row_number(loc.row)}, {loc.column}"
     if loc.scope is LocationScope.ROW:
-        return f"row {loc.row}"
+        return "dataset" if loc.row is None else f"row {row_number(loc.row)}"
     if loc.scope is LocationScope.COLUMN:
         return f"column {loc.column}"
     return "dataset"

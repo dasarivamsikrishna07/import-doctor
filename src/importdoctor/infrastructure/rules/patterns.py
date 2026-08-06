@@ -99,7 +99,14 @@ class EmailFormatRule(BaseRule):
 
 def _repair_email(text: str) -> str | None:
     """A conservative repair, or ``None`` when the value is beyond safe automatic fixing."""
-    candidate = text.strip().replace(" ", "")
+    # Padding around the "@" separator is a formatting slip and safe to close up.
+    candidate = re.sub(r"\s*@\s*", "@", text.strip())
+    if any(character.isspace() for character in candidate):
+        # Whitespace anywhere else is not. "radia perlman@example.com" could be radia.perlman@,
+        # r.perlman@, or two columns smeared together; deleting the space used to produce a
+        # deliverable-looking address that was simply invented -- exactly what PhoneFormatRule
+        # refuses to do. Leave it flagged for a human to resolve.
+        return None
     candidate = re.sub(r"@{2,}", "@", candidate)
     if candidate.count("@") == 1:
         local, _, domain = candidate.partition("@")

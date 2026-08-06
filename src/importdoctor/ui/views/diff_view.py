@@ -9,6 +9,7 @@ from __future__ import annotations
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QPushButton,
     QTableView,
@@ -18,6 +19,8 @@ from PySide6.QtWidgets import (
 
 from importdoctor.domain.models.fix import Changeset
 from importdoctor.ui.models.diff_table_model import DiffTableModel
+
+_ROW_COLUMN, _NAME_COLUMN, _OLD_COLUMN, _NEW_COLUMN, _CHANGE_COLUMN = range(5)
 
 
 class DiffView(QWidget):
@@ -40,6 +43,15 @@ class DiffView(QWidget):
         self._table.setAccessibleName("Changes")
         self._table.setAccessibleDescription("Every cell changed, with its value before and after")
         self._table.setModel(self._model)
+        # The table used to sit in the left half of the window truncating "GRACE.HOPPE..." while
+        # the right half stayed empty -- hiding the very values a diff exists to show. Row,
+        # Column and Change size to their content; the two value columns share what is left.
+        header = self._table.horizontalHeader()
+        for section in (_ROW_COLUMN, _NAME_COLUMN, _CHANGE_COLUMN):
+            header.setSectionResizeMode(section, QHeaderView.ResizeMode.ResizeToContents)
+        for section in (_OLD_COLUMN, _NEW_COLUMN):
+            header.setSectionResizeMode(section, QHeaderView.ResizeMode.Stretch)
+        self._table.verticalHeader().setVisible(False)  # the Row column already names the row
         layout.addWidget(self._table, 1)
 
         controls = QHBoxLayout()

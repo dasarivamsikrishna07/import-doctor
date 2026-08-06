@@ -21,6 +21,7 @@ from PySide6.QtGui import QBrush, QColor
 
 from importdoctor.domain.models.dataset import Dataset
 from importdoctor.domain.models.issue import Issue, LocationScope, Severity
+from importdoctor.ui.display import row_number
 
 _Index = QModelIndex | QPersistentModelIndex
 
@@ -138,7 +139,7 @@ class DatasetTableModel(QAbstractTableModel):
             return None
         if orientation is Qt.Orientation.Horizontal:
             return self._columns[section]
-        return section
+        return row_number(section)
 
     def data(self, index: _Index, role: int = Qt.ItemDataRole.DisplayRole) -> object:
         if not index.isValid() or self._dataset is None:
