@@ -118,7 +118,9 @@ def test_ambiguity_rule_ignores_non_date_columns() -> None:
 def test_currency_symbols_are_flagged_with_the_bare_number() -> None:
     issues = _run(CurrencyCleanupRule(), "amount", "$1,200.00")
     assert issues[0].suggested_fix is not None
-    assert issues[0].suggested_fix.preview_value == "1200"
+    # The symbol and separators go; the pence stay. Dropping them left a currency column with
+    # mixed precision, since values without separators were never rewritten at all.
+    assert issues[0].suggested_fix.preview_value == "1200.00"
 
 
 def test_currency_codes_are_recognised() -> None:
@@ -383,3 +385,30 @@ def test_impossible_date_is_caught_in_a_column_not_named_date() -> None:
     issues = _run(DateInvalidRule(), "last_contact", "2026-13-01")
     assert issues != []
     assert issues[0].severity is Severity.ERROR
+
+
+# --- cleaned numbers keep the precision the source showed --------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("1,000.00", "1000.00"),  # an accounting column must not lose its pence
+        ("5,000.00", "5000.00"),
+        ("2.500,00", "2500.00"),  # European decimal comma
+        ("1.234,56", "1234.56"),
+        ("3,200,000", "3200000"),  # no decimals shown, none invented
+        ("12,345", "12345"),
+    ],
+)
+def test_number_cleanup_keeps_the_decimal_places_the_source_had(source: str, expected: str) -> None:
+    """ "1,000.00" became "1000" while the "200.00" beside it kept its pence."""
+    issues = _run(NumberCleanupRule(), "net_amount", source)
+    assert issues[0].suggested_fix is not None
+    assert issues[0].suggested_fix.preview_value == expected
+
+
+def test_currency_cleanup_keeps_the_decimal_places_too() -> None:
+    issues = _run(CurrencyCleanupRule(), "salary", "$92,500.00")
+    assert issues[0].suggested_fix is not None
+    assert issues[0].suggested_fix.preview_value == "92500.00"

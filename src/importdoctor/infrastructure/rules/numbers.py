@@ -44,11 +44,46 @@ _TRUE_TOKENS = ("y", "yes", "true", "t", "1")
 _FALSE_TOKENS = ("n", "no", "false", "f", "0")
 
 
+#: Beyond this, float comparison stops being trustworthy and the source formatting is not
+#: worth reproducing anyway.
+_MAX_TRACKED_DECIMALS = 6
+
+
 def _plain(number: float) -> str:
     """The number without grouping or exponent, keeping integers integral."""
     if number == int(number) and abs(number) < 1e16:
         return str(int(number))
     return f"{number:f}".rstrip("0").rstrip(".")
+
+
+def _plain_like(number: float, source: str) -> str:
+    """``_plain``, but keeping however many decimal places the source value showed.
+
+    Dropping them made a cleaned column less consistent than the dirty one it came from: an
+    accounting export turned "1,000.00" into "1000" while the "200.00" beside it -- which had no
+    separator and so was never touched -- kept its pence. A currency column must not come out of
+    a cleaning tool with mixed precision.
+    """
+    decimals = _decimals_shown(source, number)
+    return _plain(number) if decimals == 0 else f"{number:.{decimals}f}"
+
+
+def _decimals_shown(source: str, number: float) -> int:
+    """How many decimal places ``source`` wrote, inferred from its digits and parsed value.
+
+    Reading the separators directly is ambiguous -- "3,200,000" and "1.234,56" disagree about
+    what a comma means. Comparing every digit in the text against the parsed value settles it
+    without having to guess a locale.
+    """
+    digits = "".join(character for character in source if character.isdigit())
+    if not digits:
+        return 0
+    target = int(digits)
+    magnitude = abs(number)
+    for decimals in range(_MAX_TRACKED_DECIMALS + 1):
+        if abs(magnitude * (10**decimals) - target) < 0.5:
+            return decimals
+    return 0
 
 
 #: Per-column tallies accumulated during the finalize phase.
@@ -93,7 +128,9 @@ class CurrencyCleanupRule(BaseRule):
             message="This amount carries a currency symbol, so it will not import as a number.",
             location=Location(LocationScope.CELL, unit.row, unit.column),
             suggested_fix=FixSuggestion(
-                fixer_id=self.rule_id, label="Keep the number only", preview_value=_plain(number)
+                fixer_id=self.rule_id,
+                label="Keep the number only",
+                preview_value=_plain_like(number, text),
             ),
         )
 
@@ -134,7 +171,9 @@ class NumberCleanupRule(BaseRule):
             message="This number contains grouping separators that will not import.",
             location=Location(LocationScope.CELL, unit.row, unit.column),
             suggested_fix=FixSuggestion(
-                fixer_id=self.rule_id, label="Remove the separators", preview_value=_plain(number)
+                fixer_id=self.rule_id,
+                label="Remove the separators",
+                preview_value=_plain_like(number, text),
             ),
         )
 

@@ -87,3 +87,31 @@ def test_sanitize_none_mode_and_safe_values() -> None:
     assert sanitize_formula("=x", FormulaSafety.NONE) == ("=x", False)
     assert sanitize_formula("safe", FormulaSafety.PREFIX_QUOTE) == ("safe", False)
     assert sanitize_formula("", FormulaSafety.PREFIX_QUOTE) == ("", False)
+
+
+@pytest.mark.parametrize("value", ["-150.00", "+42", "-0.5", "-1", "+0.25"])
+def test_plain_numbers_are_never_quoted(value: str) -> None:
+    """An accounting export came back with '-150.00, which no importer reads as -150.
+
+    A number is read as a number, never run as a formula, so quoting it protects nobody.
+    """
+    text, sanitized = sanitize_formula(value, FormulaSafety.PREFIX_QUOTE)
+    assert text == value
+    assert sanitized is False
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "+1 (555) 123-4567",  # starts like a number, is not one; Excel would try to evaluate it
+        "-1+1",
+        "=cmd|' /C calc'!A0",
+        "@SUM(A1:A9)",
+        "-1,000.00",  # thousands separators are not accepted by the exemption
+        "-",
+    ],
+)
+def test_values_that_only_look_numeric_are_still_neutralized(value: str) -> None:
+    text, sanitized = sanitize_formula(value, FormulaSafety.PREFIX_QUOTE)
+    assert text == "'" + value
+    assert sanitized is True

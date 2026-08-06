@@ -326,6 +326,10 @@ CSV/TSV (and XLSX text cells) can carry **formula-injection** payloads: a cell w
 | `ESCAPE` | Wrap value and force quoting so the leading character is inert |
 | `NONE` | No sanitization (explicit opt-out; logged + warned) |
 
+**Plain numbers are exempt.** A value that is entirely a number — optional sign, digits, optional decimal part (`-150.00`, `+42`, `-0.5`) — is read by Excel/LibreOffice/Sheets *as a number*, never as a formula, so neutralizing it serves no security purpose and actively corrupts the data: an accounting export came back with `'-150.00`, which no downstream system will read as −150. Such values are written through unchanged in every mode and are not counted in `sanitized_cells`.
+
+The exemption is deliberately narrow. Anything that merely *starts* like a number but is not one stays risky and is still neutralized — `+1 (555) 123-4567` (a phone number Excel would try to evaluate), `-1+1`, `=cmd|…`, `@SUM(…)`. Thousands separators are not accepted either, so `-1,000.00` is still neutralized; run the number-cleanup fixer first if a numeric export is wanted.
+
 - On **import**, such content is preserved verbatim (parsers never alter it — see [09-parsers §11](09-parsers.md)); neutralization happens only at export, the trust boundary where the file may be opened by a spreadsheet app.
 - `ExportStats.sanitized_cells` counts neutralized cells; the change-log notes the policy used. This is part of the product's security posture (see [security-and-privacy](../02-architecture/11-security-and-privacy.md)).
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import uuid
 from collections.abc import Iterator, Sequence
 from pathlib import Path
@@ -14,6 +15,10 @@ from importdoctor.domain.models.dataset import Dataset
 from importdoctor.domain.models.export import ExportOptions, FormulaSafety
 
 _RISKY_PREFIXES = frozenset({"=", "+", "-", "@", "\t", "\r"})
+
+#: A value that is wholly a number. Deliberately strict: no thousands separators, no whitespace,
+#: nothing trailing -- so only values a spreadsheet reads as a number qualify for the exemption.
+_PLAIN_NUMBER = re.compile(r"[+-]?\d+(?:\.\d+)?")
 
 
 class AtomicWriter:
@@ -79,6 +84,12 @@ def iter_rows(dataset: Dataset, columns: Sequence[str], chunk_rows: int) -> Iter
 def sanitize_formula(text: str, mode: FormulaSafety) -> tuple[str, bool]:
     """Neutralize a formula-injection-risky cell. Returns ``(text, was_sanitized)``."""
     if mode is FormulaSafety.NONE or not text or text[0] not in _RISKY_PREFIXES:
+        return text, False
+    if _PLAIN_NUMBER.fullmatch(text):
+        # A number is read as a number, never run as a formula, so quoting it protects nobody
+        # and wrecks the value: an accounting export came back with '-150.00 (see §11). Values
+        # that merely start like a number -- "+1 (555) 123-4567", "-1+1" -- are not numbers and
+        # stay risky.
         return text, False
     if mode is FormulaSafety.PREFIX_TAB:
         return "\t" + text, True
