@@ -9,6 +9,7 @@ because each needs a different response from the user.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from typing import cast
 
@@ -35,12 +36,65 @@ from importdoctor.domain.rules.base import (
 )
 from importdoctor.infrastructure.rules import _params
 
-_DATE_COLUMN_HINTS = ("date", "_at", "_on", "day", "birth", "dob", "created", "updated")
+#: Substrings that name a date column outright.
+_DATE_COLUMN_HINTS = ("date", "_at", "_on", "day", "birth", "dob")
+
+#: Whole words that make a column temporal. Matched as tokens, not substrings, so "end" does not
+#: fire on "vendor" and "day" does not fire on "payday" by accident.
+_DATE_WORDS = frozenset(
+    {
+        "created",
+        "updated",
+        "modified",
+        "due",
+        "expiry",
+        "expires",
+        "expired",
+        "issued",
+        "paid",
+        "signed",
+        "closed",
+        "opened",
+        "started",
+        "ended",
+        "hired",
+        "joined",
+        "terminated",
+        "renewal",
+        "renewed",
+        "effective",
+        "timestamp",
+        # Deliberately not the bare word "time": "full_time", "part_time" and "time_zone" are
+        # ordinary HR and CRM columns that hold nothing resembling a date.
+        "since",
+        "until",
+        "seen",
+        "contacted",
+    }
+)
+
+#: Words that make a column temporal only in combination -- "last_contact" is a date,
+#: "last_name" emphatically is not.
+_TEMPORAL_QUALIFIERS = frozenset({"last", "next", "previous", "prev", "recent", "latest"})
+
+#: What a qualifier must *not* be paired with. These are the collisions that matter in exactly
+#: the HR and CRM exports this product exists to clean.
+_NOT_TEMPORAL = frozenset({"name", "names", "initial", "initials", "page", "row", "item", "entry"})
 
 
 def _is_date_column(name: str) -> bool:
+    """Whether a column's name says it holds dates.
+
+    Name-based only: a date column whose name says nothing temporal (``period_3``, ``col_7``)
+    is still missed, and the rule's ``columns`` parameter exists so it can be pointed at one.
+    """
     lowered = name.lower()
-    return any(hint in lowered for hint in _DATE_COLUMN_HINTS)
+    if any(hint in lowered for hint in _DATE_COLUMN_HINTS):
+        return True
+    tokens = {token for token in re.split(r"[^a-z0-9]+", lowered) if token}
+    if tokens & _DATE_WORDS:
+        return True
+    return bool(tokens & _TEMPORAL_QUALIFIERS) and not (tokens & _NOT_TEMPORAL)
 
 
 def _targets(cell: CellUnit, ctx: RuleContext) -> bool:

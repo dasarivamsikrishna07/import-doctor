@@ -94,6 +94,25 @@ def _with_extension(path: str, format_id: str) -> str:
     return path + ext
 
 
+def _sanitized_note(result: ExportResult | None) -> str:
+    """Say so when spreadsheet-safety altered exported values, rather than doing it silently.
+
+    Export neutralises cells a spreadsheet would run as a formula (``docs/03-engine/10-export-
+    engine.md`` §11), which also catches ordinary data like "+1 (555) 123-4567". Changing values
+    without telling anyone is how a phone column quietly acquires a leading apostrophe.
+    """
+    if result is None or result.stats.sanitized_cells <= 0:
+        return ""
+    count = result.stats.sanitized_cells
+    cells = "cell" if count == 1 else "cells"
+    return (
+        f"\n\n{count:,} {cells} began with a character a spreadsheet would treat as a formula "
+        "(such as = or +), so a leading apostrophe was added to keep them as text.\n"
+        "Choose 'Keep values exactly as they are' under Spreadsheet safety to export them "
+        "unchanged."
+    )
+
+
 def _readiness_banner(prep: PreparationResult) -> str:
     """Human-readable 'Ready for import' / blockers line for the validation banner."""
     summary = prep.readiness
@@ -593,7 +612,7 @@ class WorkspaceController(QObject):
         QMessageBox.information(
             self._window,
             "Export complete",
-            f"Your cleaned data was saved to:\n\n{path}",
+            f"Your cleaned data was saved to:\n\n{path}{_sanitized_note(self._export_result)}",
         )
 
     def prompt_export(self) -> None:

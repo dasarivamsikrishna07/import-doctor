@@ -16,9 +16,17 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from importdoctor.domain.models.export import ExportOptions, JsonShape
+from importdoctor.domain.models.export import ExportOptions, FormulaSafety, JsonShape
 
 _FORMATS = ("csv", "tsv", "xlsx", "json", "xml")
+# Export neutralises cells a spreadsheet would run as a formula (10-export-engine.md §11). That
+# also catches ordinary data -- "+1 (555) 123-4567" picks up a leading apostrophe -- so the
+# choice belongs to the user rather than happening silently. Wording says what happens to the
+# data, not what the mode is called.
+_FORMULA_SAFETY = {
+    "Protect against spreadsheet formulas (recommended)": FormulaSafety.PREFIX_QUOTE,
+    "Keep values exactly as they are": FormulaSafety.NONE,
+}
 _DELIMITERS = {"Comma ( , )": ",", "Semicolon ( ; )": ";", "Tab ( \\t )": "\t", "Pipe ( | )": "|"}
 _JSON_SHAPES = {
     "Records (array)": JsonShape.RECORDS,
@@ -63,9 +71,18 @@ class ExportDialog(QDialog):
         # was told "Failed: <file> already exists." with no way forward. The controller carries
         # the consent the save dialog obtained.
 
+        self._formula_safety = QComboBox(self)
+        self._formula_safety.setAccessibleName("Spreadsheet safety")
+        self._formula_safety.setToolTip(
+            "A cell starting with =, +, - or @ is run as a formula when the file is opened in "
+            "Excel. Protecting them adds a leading apostrophe so they stay text."
+        )
+        self._formula_safety.addItems(list(_FORMULA_SAFETY))
+
         form.addRow("Format", self._format)
         form.addRow("CSV delimiter", self._delimiter)
         form.addRow("JSON shape", self._json_shape)
+        form.addRow("Spreadsheet safety", self._formula_safety)
         form.addRow("", self._header)
         form.addRow("", self._changelog)
         layout.addLayout(form)
@@ -90,4 +107,5 @@ class ExportDialog(QDialog):
             json_shape=_JSON_SHAPES[self._json_shape.currentText()],
             include_header=self._header.isChecked(),
             emit_change_log=self._changelog.isChecked(),
+            sanitize_formulas=_FORMULA_SAFETY[self._formula_safety.currentText()],
         )

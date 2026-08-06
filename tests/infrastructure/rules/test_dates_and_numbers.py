@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from importdoctor.application.engine.rule_engine import RuleEngine
 from importdoctor.domain.models.issue import Issue, Severity
 from importdoctor.domain.rules.base import CellUnit, RuleContext
@@ -11,6 +13,7 @@ from importdoctor.infrastructure.rules.dates import (
     DateInvalidRule,
     DateRangeSanityRule,
     TimeFormatRule,
+    _is_date_column,
 )
 from importdoctor.infrastructure.rules.numbers import (
     BooleanFormatRule,
@@ -332,3 +335,51 @@ def test_date_format_still_normalizes_timestamps_to_a_timestamp_target() -> None
 
 def test_impossible_timestamps_are_still_reported() -> None:
     assert _run(DateInvalidRule(), "created_date", "2023-02-30T10:00:00") != []
+
+
+# --- which columns the date family looks at ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "column",
+    [
+        "hire_date",
+        "due_date",
+        "date_of_birth",
+        "updated_at",
+        "created",
+        "expiry",
+        "timestamp",
+        "last_contact",  # a CRM date column with no date word in its name
+        "last_login",
+        "next_review",
+    ],
+)
+def test_date_columns_are_recognised(column: str) -> None:
+    assert _is_date_column(column)
+
+
+@pytest.mark.parametrize(
+    "column",
+    [
+        "last_name",  # the collision that matters: every HR and CRM export has one
+        "first_name",
+        "full_time",
+        "part_time",
+        "time_zone",
+        "lead_time",
+        "vendor",
+        "company",
+        "annual_value",
+        "item_name",
+    ],
+)
+def test_non_date_columns_are_left_alone(column: str) -> None:
+    assert not _is_date_column(column)
+
+
+def test_impossible_date_is_caught_in_a_column_not_named_date() -> None:
+    """A CRM "last_contact" column held 2026-13-01 and nothing flagged it."""
+    issues = _run(DateInvalidRule(), "last_contact", "2026-13-01")
+    assert issues != []
+    assert issues[0].severity is Severity.ERROR
