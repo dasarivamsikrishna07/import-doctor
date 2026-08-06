@@ -161,6 +161,14 @@ class IssueListModel(QAbstractTableModel):
         entry.expanded = True
         return True
 
+    def issue_count(self) -> int:
+        """How many issues the model represents, whether or not they are collapsed."""
+        return len(self._issues)
+
+    def is_grouped(self) -> bool:
+        """Whether any row currently stands for a group rather than a single issue."""
+        return any(row.is_summary for row in self._rows)
+
     def is_summary_row(self, row: int) -> bool:
         """Whether ``row`` is a group summary rather than an individual issue."""
         return 0 <= row < len(self._rows) and self._rows[row].is_summary

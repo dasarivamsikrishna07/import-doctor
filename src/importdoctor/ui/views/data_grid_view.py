@@ -12,6 +12,7 @@ from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QPushButton,
     QTableView,
@@ -41,6 +42,13 @@ class DataGridView(QWidget):
 
         self._model = DatasetTableModel(parent=self)
         self._table = QTableView(self)
+        # Columns used to keep their default width, so content truncated while a wide empty
+        # band sat to the right of the last column. Size to the content, then let the last
+        # column absorb whatever is left.
+        header = self._table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        header.setStretchLastSection(True)
+        self._table.setAlternatingRowColors(True)
         self._table.setModel(self._model)
         self._table.setAccessibleName("Imported data")
         self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)

@@ -83,7 +83,6 @@ class MainWindow(QMainWindow):
 
         # Dashboard intent -> window-level open signals (the controller consumes them).
         self._dashboard.openFileRequested.connect(self.openRequested)
-        self._dashboard.importRequested.connect(self.openRequested)
         self._dashboard.recentActivated.connect(self.openPathRequested)
 
         self._build_menus()
@@ -238,16 +237,6 @@ class MainWindow(QMainWindow):
         headers_action.triggered.connect(self.normalizeHeadersRequested)
         tools_menu.addAction(headers_action)
 
-        help_menu = self.menuBar().addMenu("&Help")
-        shortcuts_action = QAction("&Keyboard shortcuts", self)
-        shortcuts_action.setShortcut("Ctrl+/")
-        shortcuts_action.triggered.connect(self.showShortcutsRequested)
-        help_menu.addAction(shortcuts_action)
-        help_menu.addSeparator()
-        about_action = QAction(f"&About {APP_NAME}", self)
-        about_action.triggered.connect(self.show_about)
-        help_menu.addAction(about_action)
-
         view_menu = self.menuBar().addMenu("&View")
         for name, label in (
             ("dashboard", "&Dashboard"),
@@ -261,6 +250,18 @@ class MainWindow(QMainWindow):
             action = QAction(label, self)
             action.triggered.connect(lambda _=False, n=name: self.show_screen(n))
             view_menu.addAction(action)
+
+        # Help goes last: every desktop convention puts it at the right-hand end of the bar,
+        # and a user looking for About scans there first.
+        help_menu = self.menuBar().addMenu("&Help")
+        shortcuts_action = QAction("&Keyboard shortcuts", self)
+        shortcuts_action.setShortcut("Ctrl+/")
+        shortcuts_action.triggered.connect(self.showShortcutsRequested)
+        help_menu.addAction(shortcuts_action)
+        help_menu.addSeparator()
+        about_action = QAction(f"&About {APP_NAME}", self)
+        about_action.triggered.connect(self.show_about)
+        help_menu.addAction(about_action)
 
     def _register_commands(self) -> None:
         for name, label in (

@@ -34,11 +34,20 @@ def test_open_button_emits_signal(qtbot) -> None:
         view._open_button.click()
 
 
-def test_import_button_emits_signal(qtbot) -> None:
+def test_there_is_one_way_to_open_a_file(qtbot) -> None:
+    """The dashboard used to carry an "Import data..." button wired to the same action.
+
+    Two differently-named controls doing exactly the same thing is a question the user has to
+    answer before they can start.
+    """
+    from PySide6.QtWidgets import QPushButton
+
     view = DashboardView()
     qtbot.addWidget(view)
-    with qtbot.waitSignal(view.importRequested, timeout=1000):
-        view._import_button.click()
+
+    labels = [button.text() for button in view.findChildren(QPushButton)]
+
+    assert labels == ["Open a file…"]
 
 
 def test_recent_activation_emits_path(qtbot) -> None:
