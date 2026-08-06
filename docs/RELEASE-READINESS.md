@@ -1,6 +1,6 @@
 # Release Readiness — Import Doctor
 
-**Assessment date:** 2026-08-06 · **Version under test:** 0.9.0-beta · **Verdict: code complete; blocked on packaging and signing**
+**Assessment date:** 2026-08-06 · **Version under test:** 0.9.0-beta · **Verdict: Windows builds and installs; blocked on code signing**
 
 This records a product-validation pass in which the application was actually launched and driven
 through the customer workflow against realistic dirty files, rather than reviewed as source. Every
@@ -99,6 +99,20 @@ files that were never at that path — both Start Menu shortcuts were dead, and 
 "License agreement" on a proprietary product would have got an error. The legal texts are now
 copied to the install root, and tests assert `[Files]` and `[Icons]` agree.
 
+**And running the build script exposed a build script that had never run.** Two faults, both
+invisible until executed: `$ErrorActionPreference = "Stop"` turns a native command's stderr into a
+terminating error, and PyInstaller writes progress to stderr — so the build died on its first INFO
+line. Separately, the Inno Setup lookup used `Get-Command iscc`, which searches only PATH; winget
+installs Inno Setup per-user under `LOCALAPPDATA` without adding it, so on a machine that *had*
+Inno Setup the script reported it missing, skipped the installer and **exited 0** — a green build
+producing no installer. Both fixed, and the script now fails loudly if ISCC claims success without
+leaving a setup.exe.
+
+**The installer was then built and exercised.** `dist/ImportDoctor-0.9.0-Setup.exe` (69.9MB)
+installs silently to a chosen directory (exit 0, 264.8MB on disk); all four Start Menu shortcuts
+resolve, including the two repaired above; the installed application launches with its main window;
+the uninstaller removes the install directory and every shortcut cleanly.
+
 ## 4. Known limitations — deliberate, not yet addressed
 
 These are recorded for a product decision rather than fixed, because each changes what the product
@@ -122,10 +136,10 @@ These are recorded for a product decision rather than fixed, because each change
 | Item | State |
 |---|---|
 | PyInstaller bundle | **Built and launched** ✅ — `dist/ImportDoctor`, 260MB, window opens |
-| Windows installer | **Not built** — Inno Setup (`iscc`) is not on this machine. The script is now correct and guarded by tests, but has never been compiled |
-| Code signing | **No certificate**; `signtool` is not on PATH either. Unsigned binaries will trigger SmartScreen |
+| Windows installer | **Built** ✅ — `dist/ImportDoctor-0.9.0-Setup.exe`, 69.9MB, via Inno Setup 6.7.3 |
+| Install → run → uninstall | **Verified** ✅ — silent install (exit 0, 264.8MB), all four Start Menu shortcuts resolve, installed app launches, uninstall removes the directory and shortcuts cleanly |
+| Code signing | **No certificate** — the one genuine remaining blocker. Unsigned binaries trigger SmartScreen |
 | macOS / Linux builds | Scripts exist, **never executed** — neither platform is available here |
-| Clean-machine install test | **Never done**; depends on the installer existing |
 | Legal texts | Drafted; **need solicitor review**. EULA §10 governing law is deliberately blank |
 | Memory profile | ~90MB of validation memory remains unattributed |
 
@@ -145,23 +159,23 @@ The zero-skips figure matters: until this pass the architecture gate had never a
 
 ## 7. Verdict
 
-**Not ready for 1.0 — but the remaining work no longer needs a developer.** The engine and workflow
+**Not ready for 1.0, but close.** The engine and workflow
 are sound, the data-integrity defects found here are fixed and pinned with tests, duplicate
 detection now does what its name promises, and the application has been built and launched as a
 frozen bundle.
 
-What stands between this and 1.0 is **entirely a build-and-sign problem, and every item is blocked
-on something this machine does not have**:
+Windows now builds, installs, runs and uninstalls. What remains is **one purchase and two
+machines**:
 
 | Blocker | What unblocks it |
 |---|---|
-| No installer | Install Inno Setup 6 (`jrsoftware.org/isdl.php`), then run `packaging/build_windows.ps1`. The script and `.iss` are correct and test-guarded |
-| Not signed | An Authenticode code-signing certificate, exported as `.pfx`. Set `SIGN_PFX` / `SIGN_PW` and the existing build script signs automatically |
-| No macOS/Linux build | A machine of each; the scripts exist and have never run |
+| Not signed | An Authenticode code-signing certificate exported as `.pfx`. Set `SIGN_PFX` / `SIGN_PW` and `build_windows.ps1` signs automatically — that path is written but has never executed |
+| No macOS/Linux build | A machine of each; the scripts exist and have never run, so expect them to carry the same never-executed faults the Windows script did |
 | Legal risk | Solicitor review; fill in EULA §10 governing law |
 
-Recommended order: install Inno Setup and produce a setup.exe → obtain a certificate and sign →
-install on a clean Windows machine and run one real file through end to end → solicitor review.
+Recommended order: obtain a certificate and produce a signed setup.exe → install it on a genuinely
+clean Windows machine (this test ran on the build machine, so it proves the installer but not the
+absence of a dependency the dev box happens to supply) → run the macOS and Linux scripts and expect
+to fix them → solicitor review.
 
-Nothing in that list requires further code changes, and none of it can be completed from this
-development environment.
+Signing is the only item that blocks a Windows 1.0.
