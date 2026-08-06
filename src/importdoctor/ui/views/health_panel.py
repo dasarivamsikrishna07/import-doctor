@@ -20,16 +20,21 @@ _BAND_OBJECT_NAME = {
 }
 
 
-class HealthPanel(QWidget):
+class HealthPanel(QFrame):
     """Displays the overall health score, band, and per-dimension values."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        # A QFrame, not a QWidget: the card styling in the theme is written as QFrame#Surface,
+        # so as a plain QWidget this panel set the object name and silently got no styling —
+        # which is why it read as loose text rather than a panel.
         self.setObjectName("Surface")
         layout = QVBoxLayout(self)
+        layout.setSpacing(6)
 
         self._title = QLabel("Data Health", self)
         self._title.setObjectName("PanelTitle")
+        self._title.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         self._score_label = QLabel("N/A", self)
         self._score_label.setObjectName("HealthScoreValue")
@@ -40,9 +45,16 @@ class HealthPanel(QWidget):
 
         self._summary = QLabel("", self)
         self._summary.setObjectName("HealthSummary")
+        # The title and score centred while the summary did not, so the panel read as three
+        # different alignments stacked on top of each other.
+        self._summary.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._summary.setWordWrap(True)
 
         self._dimensions = QFrame(self)
         self._dim_form = QFormLayout(self._dimensions)
+        # Hidden until there is something to show: an empty form still occupies a row and
+        # rendered as a stray band under the summary.
+        self._dimensions.setVisible(False)
 
         for widget in (self._title, self._score_label, self._band_label, self._summary):
             layout.addWidget(widget)
@@ -69,7 +81,12 @@ class HealthPanel(QWidget):
         for dim in score.dimensions:
             value = "N/A" if dim.value is None else f"{dim.value:.0f}"
             self._dim_form.addRow(QLabel(dim.dimension.value, self), QLabel(value, self))
+        self._set_dimensions_visible(bool(score.dimensions))
+
+    def _set_dimensions_visible(self, visible: bool) -> None:
+        self._dimensions.setVisible(visible)
 
     def _clear_dimensions(self) -> None:
         while self._dim_form.rowCount():
             self._dim_form.removeRow(0)
+        self._set_dimensions_visible(False)

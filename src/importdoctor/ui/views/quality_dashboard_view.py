@@ -19,6 +19,9 @@ from PySide6.QtWidgets import (
 
 from importdoctor.application.quality.summary import QualitySummary
 
+#: Wide enough for the longest label and its number, narrow enough that the two stay a pair.
+_METRICS_MAX_WIDTH = 440
+
 # metric key -> display label, laid out in reading order.
 _METRICS: tuple[tuple[str, str], ...] = (
     ("errors", "Errors"),
@@ -40,13 +43,18 @@ class QualityDashboardView(QWidget):
         super().__init__(parent)
         self.setObjectName("QualityDashboard")
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setSpacing(16)
 
-        layout.addWidget(QLabel("<h2>Dataset Quality</h2>", self))
+        heading = QLabel("Dataset Quality", self)
+        heading.setObjectName("AppTitle")
+        heading.setAccessibleName("Dataset quality")
+        layout.addWidget(heading)
 
         top = QHBoxLayout()
         self._score = QLabel("N/A", self)
         self._score.setObjectName("QualityScore")
-        self._score.setStyleSheet("font-size: 40px; font-weight: bold;")
+        self._score.setAccessibleName("Overall quality score")
         self._band = QLabel("", self)
         self._ready = QLabel("— No target system", self)
         self._ready.setObjectName("ReadyChip")
@@ -56,17 +64,32 @@ class QualityDashboardView(QWidget):
         top.addWidget(self._ready)
         layout.addLayout(top)
 
-        grid = QGridLayout()
+        # The grid used to span the whole window, so a label sat at the far left and its
+        # number at the far right — over 1700px apart on a wide screen, which no one can read
+        # as a pair. Bounding the block keeps each label beside its own value.
+        metrics = QWidget(self)
+        metrics.setObjectName("MetricsBlock")
+        metrics.setMaximumWidth(_METRICS_MAX_WIDTH)
+        grid = QGridLayout(metrics)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(24)
+        grid.setVerticalSpacing(6)
+        grid.setColumnStretch(0, 1)
         self._values: dict[str, QLabel] = {}
         for row, (key, label) in enumerate(_METRICS):
             name = QLabel(label, self)
             value = QLabel("0", self)
             value.setObjectName(f"metric_{key}")
+            value.setAccessibleName(label)
             value.setAlignment(Qt.AlignmentFlag.AlignRight)
             grid.addWidget(name, row, 0)
             grid.addWidget(value, row, 1)
             self._values[key] = value
-        layout.addLayout(grid)
+
+        metrics_row = QHBoxLayout()
+        metrics_row.addWidget(metrics)
+        metrics_row.addStretch(1)
+        layout.addLayout(metrics_row)
         layout.addStretch(1)
 
     def set_summary(self, summary: QualitySummary) -> None:
