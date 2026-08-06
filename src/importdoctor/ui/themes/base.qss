@@ -25,3 +25,38 @@ QPushButton {
 QLabel#SeverityError { color: {color.severity.error.fg}; }
 QLabel#SeverityWarning { color: {color.severity.warning.fg}; }
 QLabel#SeverityInfo { color: {color.severity.info.fg}; }
+
+/* Typographic hierarchy. The title tokens existed but nothing referenced them, so every
+   heading rendered at body size and the screens read as undifferentiated text. */
+QLabel#AppTitle {
+    font-size: {font.title}px;
+    font-weight: 600;
+}
+
+QLabel#AppSubtitle,
+QLabel#RecentEmpty {
+    font-size: {font.subtitle}px;
+    color: {color.text.secondary};
+}
+
+QLabel#AboutTitle {
+    font-size: {font.title}px;
+    font-weight: 600;
+}
+
+QLabel#AboutVersion,
+QLabel#AboutCopyright {
+    color: {color.text.secondary};
+}
+
+QLabel#AboutPrivacy,
+QLabel#AboutAttribution {
+    font-size: {font.caption}px;
+    color: {color.text.secondary};
+}
+
+/* The one action a first-time user needs to find. */
+QPushButton#PrimaryAction {
+    font-size: {font.subtitle}px;
+    padding: {spacing.md}px {spacing.xl}px;
+}

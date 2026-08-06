@@ -26,6 +26,8 @@ from importdoctor.ui.views.health_panel import HealthPanel
 
 _PATH_ROLE = Qt.ItemDataRole.UserRole
 
+_SUBTITLE = "Check and repair a spreadsheet before it reaches your systems."
+
 _EMPTY_RECENT = (
     "Files you open will appear here.\n\n"
     "Open one with the button above, or drag a CSV, Excel, JSON, or XML file "
@@ -37,29 +39,39 @@ class DashboardView(QWidget):
     """The dashboard: quick actions, a recent-sources list, and the health panel."""
 
     openFileRequested = Signal()
-    importRequested = Signal()
     recentActivated = Signal(str)  # source path
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("Dashboard")
         root = QHBoxLayout(self)
+        # Content used to sit flush against the window edge and collapse into the top-left
+        # corner, leaving three quarters of the window empty. Margins and a trailing stretch
+        # give it somewhere to breathe.
+        root.setContentsMargins(28, 24, 28, 24)
+        root.setSpacing(32)
 
         # Left column: title, quick actions, recent list.
         left = QVBoxLayout()
+        left.setSpacing(12)
         title = QLabel("Import Doctor", self)
         title.setObjectName("AppTitle")
+        title.setAccessibleName("Application name")
+        subtitle = QLabel(_SUBTITLE, self)
+        subtitle.setObjectName("AppSubtitle")
+        subtitle.setWordWrap(True)
         left.addWidget(title)
+        left.addWidget(subtitle)
 
-        self._open_button = QPushButton("Open file…", self)
-        self._import_button = QPushButton("Import data…", self)
-        self._open_button.setAccessibleName("Open file")
-        self._import_button.setAccessibleName("Import data")
+        self._open_button = QPushButton("Open a file…", self)
+        self._open_button.setObjectName("PrimaryAction")
+        self._open_button.setAccessibleName("Open a file")
+        self._open_button.setToolTip("Choose a CSV, Excel, JSON, or XML file to check")
+        self._open_button.setStatusTip("Choose a file to import and check")
+        self._open_button.setMinimumHeight(34)
         self._open_button.clicked.connect(self.openFileRequested)
-        self._import_button.clicked.connect(self.importRequested)
         actions = QHBoxLayout()
         actions.addWidget(self._open_button)
-        actions.addWidget(self._import_button)
         actions.addStretch(1)
         left.addLayout(actions)
 

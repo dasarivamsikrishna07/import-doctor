@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
     QHBoxLayout,
+    QHeaderView,
     QLineEdit,
     QTableView,
     QVBoxLayout,
@@ -58,6 +59,13 @@ class IssueExplorerView(QWidget):
         layout.addLayout(controls)
 
         self._table = QTableView(self)
+        # The message column carries the sentence a user actually reads, so it takes the
+        # remaining width rather than truncating at a default size.
+        header = self._table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        header.setStretchLastSection(True)
+        self._table.setAlternatingRowColors(True)
+        self._table.setWordWrap(False)
         self._table.setModel(self._proxy)
         self._table.setAccessibleName("Validation issues")
         self._search.setAccessibleName("Search issues")
@@ -119,4 +127,7 @@ class IssueExplorerView(QWidget):
         self.issueSelected.emit(self.selected_issue())
 
     def _refresh_count(self) -> None:
-        self._bulk.set_count(self._proxy.rowCount())
+        if self._model.is_grouped():
+            self._bulk.set_grouped_count(self._model.issue_count(), self._proxy.rowCount())
+        else:
+            self._bulk.set_count(self._proxy.rowCount())

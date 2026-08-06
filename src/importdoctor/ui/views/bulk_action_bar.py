@@ -38,6 +38,17 @@ class BulkActionBar(QWidget):
         layout.addWidget(self._ignore)
         self.set_count(0)
 
+    def set_grouped_count(self, issues: int, rows: int) -> None:
+        """Report the issue total and how many lines stand for it.
+
+        Showing only the row count next to a header reading "183 issue(s)" left the two
+        numbers contradicting each other with no way to reconcile them.
+        """
+        if rows and rows != issues:
+            self._label.setText(f"{issues:,} issue(s) in {rows:,} group(s)")
+        else:
+            self.set_count(issues)
+
     def set_count(self, count: int) -> None:
         """Update the summary and enable actions only when there is something to act on."""
         self._label.setText(f"{count:,} matching issue(s)")
