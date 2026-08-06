@@ -60,3 +60,31 @@ QPushButton#PrimaryAction {
     font-size: {font.subtitle}px;
     padding: {spacing.md}px {spacing.xl}px;
 }
+
+/* The quality score used to carry an inline stylesheet with a hard-coded pixel size, which
+   this file exists to prevent. */
+QLabel#QualityScore {
+    font-size: 40px;
+    font-weight: 600;
+}
+
+QLabel#PanelTitle {
+    font-size: {font.subtitle}px;
+    font-weight: 600;
+}
+
+QLabel#HealthScoreValue {
+    font-size: {font.title}px;
+    font-weight: 600;
+}
+
+QLabel#HealthSummary {
+    font-size: {font.caption}px;
+    color: {color.text.secondary};
+}
+
+/* Labels inherit an opaque window background from the QWidget rule, which turns every line
+   inside a card into a visibly darker band. Inside a surface they should be transparent. */
+QFrame#Surface QLabel {
+    background-color: transparent;
+}

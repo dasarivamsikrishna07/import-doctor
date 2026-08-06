@@ -180,6 +180,24 @@ def main() -> None:
     window.show_screen("rules")
     _save(window, out / "05-rule-manager.png", WINDOW)
 
+    from importdoctor.application.quality.summary import QualitySummary
+
+    window.quality_view.set_summary(
+        QualitySummary(
+            overall=72.5,
+            band="Fair",
+            ready=None,
+            total_rows=200_000,
+            total_issues=183,
+            errors=3,
+            warnings=40,
+            infos=140,
+            duplicates=0,
+            missing_required=0,
+            invalid_formats=2,
+            normalization_opportunities=140,
+        )
+    )
     window.show_screen("quality")
     _save(window, out / "06-quality-dashboard.png", WINDOW)
 
