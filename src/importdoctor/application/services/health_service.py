@@ -71,7 +71,10 @@ class HealthService:
                 )
             )
 
-        overall, band = _overall(dimension_scores)
+        overall, band = _overall(
+            dimension_scores,
+            has_errors=any(result.failures > 0 for result in rule_results),
+        )
         issues = (
             total_issues
             if total_issues is not None
@@ -138,14 +141,22 @@ def _dimension_value(rules: tuple[RuleScore, ...]) -> float | None:
     return 100.0 * numerator / denominator
 
 
-def _overall(dimension_scores: Sequence[DimensionScore]) -> tuple[float | None, Band | None]:
+def _overall(
+    dimension_scores: Sequence[DimensionScore], *, has_errors: bool
+) -> tuple[float | None, Band | None]:
     present = [d for d in dimension_scores if d.value is not None]
     denominator = sum(d.weight for d in present)
     if not present or denominator == 0:
         return None, None
     numerator = sum(d.weight * d.value for d in present if d.value is not None)
     overall = numerator / denominator
-    return overall, Band.for_score(overall)
+    band = Band.for_score(overall)
+    if has_errors and band is Band.GOOD:
+        # "Good" means export-ready (05-health-score.md §3). Averaging over fifty rules leaves a
+        # few severe hits in the nineties, so a five-row invoice file holding the impossible date
+        # 2026-02-30 scored 98 and was called export-ready. The number stands; the claim does not.
+        band = Band.FAIR
+    return overall, band
 
 
 def _config_hash(weights: DimensionWeights) -> str:

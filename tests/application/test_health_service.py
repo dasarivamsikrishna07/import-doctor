@@ -73,7 +73,9 @@ def test_worked_example_matches_doc_section_4() -> None:
     score = HealthService().compute(results, evaluated_rows=1000, computed_at=3.0)
     assert score.overall is not None
     assert round(score.overall, 2) == 96.19
-    assert score.band is Band.GOOD
+    # The arithmetic is in the Good range, but this example carries ERROR failures, so the band
+    # is capped: "Good" means export-ready and an unresolved error blocks the import (§3).
+    assert score.band is Band.FAIR
 
     by_dim = {d.dimension: d.value for d in score.dimensions}
     assert by_dim[Dimension.COMPLETENESS] == 97.5
@@ -163,3 +165,29 @@ def test_default_weights_from_config() -> None:
     weights = HealthService(config).default_weights()  # type: ignore[arg-type]
     assert weights.validity == 5.0
     assert weights.completeness == 1.5  # default for unset keys
+
+
+def test_an_unresolved_error_is_never_reported_as_export_ready() -> None:
+    """A five-row invoice file holding 2026-02-30 scored 98 and was labelled Export-ready.
+
+    The score averages over rules, so a few severe hits among many passing ones still land in
+    the nineties. The number is honest about how much data is clean; the band must not claim
+    the file can be shipped.
+    """
+    results = [
+        _rr("validity.date_invalid", Dimension.VALIDITY, fail=1, affected=1),
+        _rr("consistency.state_zip", Dimension.CONSISTENCY),
+    ]
+    score = HealthService().compute(results, evaluated_rows=500, computed_at=1.0)
+    assert score.overall is not None and score.overall >= 90.0  # the arithmetic still says 90+
+    assert score.band is Band.FAIR  # but not export-ready
+
+
+def test_warnings_alone_do_not_cap_the_band() -> None:
+    """Only errors block an import; a warning-only file can still be export-ready."""
+    results = [
+        _rr("whitespace.trim", Dimension.CONSISTENCY, warn=5, affected=5),
+        _rr("required.name", Dimension.COMPLETENESS),
+    ]
+    score = HealthService().compute(results, evaluated_rows=500, computed_at=1.0)
+    assert score.band is Band.GOOD

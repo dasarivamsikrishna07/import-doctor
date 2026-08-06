@@ -131,6 +131,10 @@ Score bands (for the gauge color; colorblind-safe palette per
 | Poor | 40–69 | Significant issues |
 | Critical | 0–39 | Major remediation needed |
 
+**An unresolved ERROR caps the band at Fair.** The score averages over rules, so a handful of severe hits among fifty passing rules still lands in the 90s: a five-row invoice file containing the impossible date `2026-02-30` scored 98 and was labelled *Export-ready*. An ERROR means the value blocks the import it is being prepared for, so claiming export-readiness alongside one is simply false. While `failures > 0` the band is therefore never `Good`, whatever the arithmetic says.
+
+The **number is not adjusted** — only the band is capped. The score answers "how much of this data is clean?" and 98 is an honest answer to that; the band answers "can I ship it?" and that answer is no. Callers that need the raw figure keep it.
+
 ---
 
 ## 4. Worked example (with numbers)
@@ -167,8 +171,12 @@ Accuracy 1.0; Timeliness excluded ⇒ ΣW = 6.0):
 numerator = 1.5*97.50 + 1.5*93.25 + 1.0*92.00 + 1.0*100.00 + 1.0*99.00
           = 146.250  + 139.875   + 92.000     + 100.000    + 99.000
           = 577.125
-Overall   = 577.125 / 6.0 = 96.19  →  display 96  (band: Good)
+Overall   = 577.125 / 6.0 = 96.19  →  display 96  (band: Fair)
 ```
+
+The arithmetic lands in the Good range, but this example carries ERROR-severity failures
+(`required.email`, `date.format`, `unique.email`, `enum.country`), so the band is capped at Fair
+per §3. Resolve those and the same 96 reports as Good.
 
 After bulk-fixing `date.format` to 0 affected (all repaired), Validity recomputes:
 
