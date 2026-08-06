@@ -520,9 +520,19 @@ class WorkspaceController(QObject):
         self._refresh_quality()
         self._navigate("duplicates")
         stats = self._dupe_report.stats
-        self.statusChanged.emit(
-            f"Found {stats.duplicate_rows:,} duplicate row(s) in {stats.group_count:,} group(s)"
-        )
+        if stats.group_count:
+            self.statusChanged.emit(
+                f"Found {stats.duplicate_rows:,} duplicate row(s) in {stats.group_count:,} group(s)"
+            )
+        else:
+            # "Found 0 duplicate row(s)" reads as "this data is clean". The scan compares every
+            # column, so two records for the same person differing only in an id, in spacing or
+            # in capitalisation are not duplicates to it -- which is precisely how duplicates
+            # look in a real CRM or HR export. Say what was compared.
+            self.statusChanged.emit(
+                "No duplicate rows — every column was compared, so records that differ in "
+                "any value (an id, spacing, capitalisation) do not count as duplicates"
+            )
 
     def remove_all_duplicates(self) -> None:
         """Drop every non-survivor row across all detected groups as one reversible command."""

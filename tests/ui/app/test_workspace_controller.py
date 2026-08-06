@@ -1072,3 +1072,24 @@ def test_readiness_banner_names_unmapped_required_fields() -> None:
     banner = _readiness_banner(cast(PreparationResult, _Prep()))
     assert "Employee ID" in banner and "Last Name" in banner
     assert "data error" not in banner  # there are none, so do not invent a count
+
+
+def test_no_duplicates_message_says_what_was_compared(qtbot, tmp_path) -> None:
+    """ "Found 0 duplicate row(s)" reads as "this data is clean".
+
+    The scan compares every column, so two records for the same person differing only in an id
+    are not duplicates to it -- which is how duplicates actually look in a CRM or HR export.
+    """
+    from tests.fakes.fake_dataset import FakeDataset
+
+    controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
+    controller._dataset = FakeDataset(
+        ["id", "name"], [["1", "Ada Lovelace"], ["2", "Ada Lovelace"]]
+    )
+    messages: list[str] = []
+    controller.statusChanged.connect(messages.append)
+    controller.detect_duplicates()
+    qtbot.waitUntil(lambda: controller._dupe_report is not None, timeout=10000)
+    message = messages[-1]
+    assert "every column was compared" in message
+    assert "Found 0" not in message
