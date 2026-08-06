@@ -55,6 +55,15 @@ Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription
 ; bundled template JSON; ignoreversion keeps upgrades from skipping files whose version
 ; resource is missing, which is most of them.
 Source: "..\dist\ImportDoctor\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; The legal texts again, at the install root. PyInstaller 6 places bundled data under
+; _internal\, so the Start Menu shortcuts below pointed at {app}\EULA.txt and
+; {app}\THIRD-PARTY-NOTICES.txt -- files that were not there. Both shortcuts were dead in the
+; shipped installer. Copying them to the root keeps the shortcuts working whatever PyInstaller
+; does with its internal layout, and puts the terms somewhere a customer can actually find.
+Source: "..\EULA.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\PRIVACY.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"
