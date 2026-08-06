@@ -114,14 +114,24 @@ def _sanitized_note(result: ExportResult | None) -> str:
 
 
 def _readiness_banner(prep: PreparationResult) -> str:
-    """Human-readable 'Ready for import' / blockers line for the validation banner."""
+    """Human-readable 'Ready for import' / not-yet line for the validation and mapping banners.
+
+    ``blockers`` counts ERROR-severity issues in the *data*, not problems with the mapping. The
+    banner said "6 blocker(s)" on a mapping screen whose every required field showed "Mapped",
+    which reads as an accusation against the mapping. Name the two kinds of problem separately.
+    """
     summary = prep.readiness
     if summary.ready:
         return f"✅ Ready for {prep.template.display_name}"
     parts: list[str] = []
     if summary.missing_required:
-        parts.append(f"missing required: {', '.join(summary.missing_required)}")
-    parts.append(f"{summary.blockers:,} blocker(s), {summary.warnings:,} warning(s)")
+        parts.append(f"unmapped required field(s): {', '.join(summary.missing_required)}")
+    if summary.blockers:
+        parts.append(f"{summary.blockers:,} data error(s) to fix")
+    if summary.warnings:
+        parts.append(f"{summary.warnings:,} warning(s)")
+    if not parts:  # not ready, but nothing to name -- say so rather than trailing an em dash
+        parts.append("not ready yet")
     return f"⚠️ {prep.template.display_name} — " + "; ".join(parts)
 
 

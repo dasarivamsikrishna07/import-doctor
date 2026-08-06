@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import mkdtemp
+from typing import cast
 
 from PySide6.QtWidgets import QDialog, QWidget
 
@@ -1017,3 +1018,57 @@ def test_changing_format_replaces_the_extension_rather_than_stacking_one() -> No
     assert _with_extension("/out/clean.csv", "csv") == "/out/clean.csv"
     # An extension we do not recognise is part of the name the user meant, so keep it.
     assert _with_extension("/out/export.2026-q1", "csv") == "/out/export.2026-q1.csv"
+
+
+def test_readiness_banner_separates_mapping_problems_from_data_errors() -> None:
+    """ "6 blocker(s)" appeared on a mapping screen whose every field showed "Mapped".
+
+    blockers counts ERROR-severity issues in the data, so naming them "blockers" beside a
+    mapping table reads as an accusation against the mapping.
+    """
+    from importdoctor.application.services.template_service import PreparationResult
+    from importdoctor.domain.models.template import ReadinessSummary
+    from importdoctor.ui.app.workspace_controller import _readiness_banner
+
+    class _Template:
+        display_name = "Workday — Workers"
+
+    class _Prep:
+        template = _Template()
+        readiness = ReadinessSummary(
+            total_required=3,
+            mapped_required=3,
+            missing_required=(),
+            unmapped_source_columns=(),
+            blockers=6,
+            warnings=4,
+        )
+
+    banner = _readiness_banner(cast(PreparationResult, _Prep()))
+    assert "data error(s) to fix" in banner
+    assert "blocker" not in banner
+    assert "unmapped required" not in banner  # nothing is unmapped, so do not imply otherwise
+
+
+def test_readiness_banner_names_unmapped_required_fields() -> None:
+    from importdoctor.application.services.template_service import PreparationResult
+    from importdoctor.domain.models.template import ReadinessSummary
+    from importdoctor.ui.app.workspace_controller import _readiness_banner
+
+    class _Template:
+        display_name = "Workday — Workers"
+
+    class _Prep:
+        template = _Template()
+        readiness = ReadinessSummary(
+            total_required=3,
+            mapped_required=1,
+            missing_required=("Employee ID", "Last Name"),
+            unmapped_source_columns=(),
+            blockers=0,
+            warnings=0,
+        )
+
+    banner = _readiness_banner(cast(PreparationResult, _Prep()))
+    assert "Employee ID" in banner and "Last Name" in banner
+    assert "data error" not in banner  # there are none, so do not invent a count
