@@ -2,6 +2,10 @@
 
 A ``QSortFilterProxyModel`` so the view stays virtualized. Filters by an allowed-severity set and
 a case-insensitive substring matched against rule id and message.
+
+Sorting the severity column compares *urgency*, not the words. The default string comparison put
+"Warning" and "Info" above "Error", so the findings that actually block an import sat at the
+bottom of the list -- the exact opposite of what a data-quality tool must show first.
 """
 
 from __future__ import annotations
@@ -18,6 +22,11 @@ from importdoctor.domain.models.issue import Severity
 from importdoctor.ui.models.issue_list_model import RuleIdRole, SeverityRole
 
 _Index = QModelIndex | QPersistentModelIndex
+
+# Ascending order == most urgent first, so the default sort indicator surfaces errors.
+_URGENCY = {Severity.ERROR.value: 0, Severity.WARNING.value: 1, Severity.INFO.value: 2}
+
+_SEVERITY_COLUMN = 0
 
 
 class IssueFilterProxy(QSortFilterProxyModel):
@@ -52,3 +61,16 @@ class IssueFilterProxy(QSortFilterProxyModel):
             model.data(model.index(source_row, 3), Qt.ItemDataRole.DisplayRole) or ""
         ).lower()
         return self._search in rule_id or self._search in message
+
+    def lessThan(self, left: _Index, right: _Index) -> bool:
+        """Order the severity column by urgency; every other column compares as displayed."""
+        if left.column() != _SEVERITY_COLUMN:
+            return bool(super().lessThan(left, right))
+        model = self.sourceModel()
+        rank_left = _URGENCY.get(str(model.data(left, SeverityRole)), len(_URGENCY))
+        rank_right = _URGENCY.get(str(model.data(right, SeverityRole)), len(_URGENCY))
+        if rank_left != rank_right:
+            return rank_left < rank_right
+        # Equal urgency keeps the source order, which is already the deliberate grouping order
+        # (biggest groups first, then rule and column) rather than an arbitrary reshuffle.
+        return left.row() < right.row()

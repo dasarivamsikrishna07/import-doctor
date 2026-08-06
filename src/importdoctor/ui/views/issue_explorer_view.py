@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from PySide6.QtCore import QModelIndex, Signal
+from PySide6.QtCore import QModelIndex, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -72,6 +72,9 @@ class IssueExplorerView(QWidget):
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self._table.setSortingEnabled(True)
+        # Enabling sorting alone left the indicator on column 0 *descending*, which nobody chose
+        # and which listed warnings and info above errors. Start on severity, most urgent first.
+        self._table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
         self._table.selectionModel().selectionChanged.connect(self._emit_selection)
         self._table.activated.connect(self._toggle_row)
         layout.addWidget(self._table, 1)

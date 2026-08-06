@@ -57,16 +57,17 @@ class ExportDialog(QDialog):
         self._changelog = QCheckBox("Also export the applied-fix change-log", self)
         self._changelog.setAccessibleName("Export the change log as well")
         self._changelog.setToolTip("Write a second file listing every change that was applied")
-        self._overwrite = QCheckBox("Overwrite if the file exists", self)
-        self._overwrite.setAccessibleName("Overwrite an existing file")
-        self._overwrite.setToolTip("Replace the file if one is already there")
+        # There is deliberately no "Overwrite if the file exists" box here. The save dialog that
+        # chose this path already asked "replace it?" and got an answer; asking a second time,
+        # in different words and defaulted to off, meant a user who had just clicked Replace
+        # was told "Failed: <file> already exists." with no way forward. The controller carries
+        # the consent the save dialog obtained.
 
         form.addRow("Format", self._format)
         form.addRow("CSV delimiter", self._delimiter)
         form.addRow("JSON shape", self._json_shape)
         form.addRow("", self._header)
         form.addRow("", self._changelog)
-        form.addRow("", self._overwrite)
         layout.addLayout(form)
 
         buttons = QDialogButtonBox(
@@ -89,5 +90,4 @@ class ExportDialog(QDialog):
             json_shape=_JSON_SHAPES[self._json_shape.currentText()],
             include_header=self._header.isChecked(),
             emit_change_log=self._changelog.isChecked(),
-            overwrite=self._overwrite.isChecked(),
         )

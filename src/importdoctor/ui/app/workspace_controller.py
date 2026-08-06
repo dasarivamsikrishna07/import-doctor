@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Sequence
+from dataclasses import replace
+from pathlib import Path
 from typing import cast
 
 from PySide6.QtCore import QObject, Signal
@@ -70,14 +72,26 @@ _FORMAT_EXTENSIONS = {
     "json": ".json",
     "xml": ".xml",
 }
+# Extensions that name a data file rather than part of the user's chosen filename; swapping the
+# export format replaces one of these instead of stacking a second extension on top of it.
+_DATA_EXTENSIONS = frozenset({".csv", ".tsv", ".txt", ".xlsx", ".xls", ".json", ".xml"})
 
 
 def _with_extension(path: str, format_id: str) -> str:
-    """Ensure ``path`` ends with the extension matching ``format_id`` (so re-import detects it)."""
+    """Ensure ``path`` ends with the extension matching ``format_id`` (so re-import detects it).
+
+    A data extension the user carried over from the save dialog is *replaced*, not stacked:
+    naming the file ``clean.csv`` and then choosing Excel used to write ``clean.csv.xlsx``.
+    An extension we do not recognise is left alone and the right one appended, since it may
+    well be part of the name the user meant (``export.2026-q1`` -> ``export.2026-q1.csv``).
+    """
     ext = _FORMAT_EXTENSIONS.get(format_id, "")
-    if ext and not path.lower().endswith(ext):
-        return path + ext
-    return path
+    if not ext or path.lower().endswith(ext):
+        return path
+    current = Path(path).suffix.lower()
+    if current in _DATA_EXTENSIONS:
+        return str(Path(path).with_suffix(ext))
+    return path + ext
 
 
 def _readiness_banner(prep: PreparationResult) -> str:
@@ -231,22 +245,31 @@ class WorkspaceController(QObject):
 
     def open(self, path: str, options: ParseOptions | None = None) -> None:
         """Parse ``path`` on a worker thread; results flow to :meth:`_on_parsed`."""
-        from pathlib import Path
-
         self._source_path = path
         self._source_name = Path(path).name
         self.statusChanged.emit(f"Opening {self._source_name}…")
         self._import_presenter.open(path, options)
 
     def prompt_open(self, path: str | None = None) -> None:
-        """Pick a file (if not given) + options, then open it."""
+        """Pick a file (if not given) and open it using detected settings.
+
+        Opening does not stop to ask about encoding, delimiter and header first. Every field in
+        that dialog defaults to "Auto-detect", so the overwhelmingly common answer was to press
+        OK and get exactly what the parser would have detected anyway — a mandatory click that
+        contributed nothing, in front of every drag-and-drop and every recent file. Detection is
+        the product's job; :meth:`reopen_with_options` is there for the times it gets it wrong.
+        """
         if path is None:
-            path, _ = QFileDialog.getOpenFileName(
-                self._window,
-                "Open data file",
-                "",
-                "Data files (*.csv *.tsv *.xlsx *.xls *.json *.xml);;All files (*)",
-            )
+            path, _ = self._choose_source()
+        if not path:
+            return
+        self.open(path)
+
+    def reopen_with_options(self) -> None:
+        """Re-open the current file after choosing encoding/delimiter/header by hand."""
+        path = self._source_path
+        if not path:
+            path, _ = self._choose_source()
         if not path:
             return
         from importdoctor.ui.dialogs.import_options_dialog import ImportOptionsDialog
@@ -254,6 +277,14 @@ class WorkspaceController(QObject):
         dialog = ImportOptionsDialog(path, self._window)
         if dialog.exec():
             self.open(path, dialog.parse_options())
+
+    def _choose_source(self) -> tuple[str, str]:
+        return QFileDialog.getOpenFileName(
+            self._window,
+            "Open data file",
+            "",
+            "Data files (*.csv *.tsv *.xlsx *.xls *.json *.xml);;All files (*)",
+        )
 
     def _on_parsed(self, result: object) -> None:
         self._parse_result = cast(ParseResult, result)
@@ -583,9 +614,24 @@ class WorkspaceController(QObject):
         from importdoctor.ui.dialogs.export_dialog import ExportDialog
 
         dialog = ExportDialog(path, self._window)
-        if dialog.exec():
-            options = dialog.export_options()
-            self.export(_with_extension(path, options.format_id), options)
+        if not dialog.exec():
+            return
+        options = dialog.export_options()
+        destination = _with_extension(path, options.format_id)
+        # The save dialog already asked before it handed back `path`, so that consent stands.
+        # Choosing a format can move the destination to a *different* file, though, and nobody
+        # has been asked about that one -- so ask, rather than quietly replacing it.
+        if destination != path and Path(destination).exists():
+            answer = QMessageBox.question(
+                self._window,
+                "Replace file?",
+                f"{Path(destination).name} already exists.\n\nReplace it?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer is not QMessageBox.StandardButton.Yes:
+                return
+        self.export(destination, replace(options, overwrite=True))
 
     # --- sessions ----------------------------------------------------------------------------
 

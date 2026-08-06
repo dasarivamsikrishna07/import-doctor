@@ -882,3 +882,138 @@ def test_required_columns_param_flows_into_validation(qtbot, tmp_path) -> None:
         enabled_rule_ids=controller._rule_config.enabled_rule_ids(),
     )
     assert any(i.rule_id == "completeness.required_missing" for i in report.issues)
+
+
+def test_open_with_known_path_does_not_stop_for_import_options(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    """Drag-and-drop and recent files open straight away, using detected settings.
+
+    Every field in the import-options dialog defaults to auto-detect, so making it mandatory
+    put a click that changed nothing in front of every open.
+    """
+    from importdoctor.ui.dialogs import import_options_dialog
+
+    shown: list[str] = []
+    monkeypatch.setattr(
+        import_options_dialog.ImportOptionsDialog,
+        "exec",
+        lambda self: shown.append(self.path) or 0,
+    )
+    controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
+    source = tmp_path / "people.csv"
+    source.write_text("name,email\nAda,a@b.com\n", encoding="utf-8")
+
+    opened: list[str] = []
+    monkeypatch.setattr(controller, "open", lambda path, options=None: opened.append(path))
+    controller.prompt_open(str(source))
+
+    assert opened == [str(source)]
+    assert shown == []  # no dialog stood between the user and their data
+
+
+def test_reopen_with_options_is_the_escape_hatch(qtbot, tmp_path, monkeypatch) -> None:
+    """Detection can be wrong; File -> Reopen with import options... re-reads by hand."""
+    from importdoctor.domain.models.session import ParseOptions
+    from importdoctor.ui.dialogs import import_options_dialog
+
+    monkeypatch.setattr(import_options_dialog.ImportOptionsDialog, "exec", lambda self: 1)
+    monkeypatch.setattr(
+        import_options_dialog.ImportOptionsDialog,
+        "parse_options",
+        lambda self: ParseOptions(encoding="cp1252", delimiter=";"),
+    )
+    controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
+    controller._source_path = str(tmp_path / "people.csv")
+
+    reopened: list[tuple[str, object]] = []
+    monkeypatch.setattr(
+        controller, "open", lambda path, options=None: reopened.append((path, options))
+    )
+    controller.reopen_with_options()
+
+    assert len(reopened) == 1
+    path, options = reopened[0]
+    assert path == str(tmp_path / "people.csv")
+    assert options.encoding == "cp1252" and options.delimiter == ";"
+
+
+def test_export_over_existing_file_honours_the_save_dialog_answer(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    """Confirming 'Replace' in the save dialog must actually replace the file.
+
+    The export options dialog used to re-ask via an unchecked 'Overwrite if the file exists'
+    box, so a user who had just clicked Replace got 'Failed: <file> already exists.'
+    """
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+    from importdoctor.application.services.export_service import ExportService
+    from importdoctor.infrastructure.registry import build_default_registry
+    from importdoctor.ui.dialogs import export_dialog
+    from tests.fakes.fake_dataset import FakeDataset
+
+    out = tmp_path / "clean.csv"
+    out.write_text("stale,content\n1,2\n", encoding="utf-8")  # the save dialog said: replace it
+
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: None)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (str(out), ""))
+    monkeypatch.setattr(export_dialog.ExportDialog, "exec", lambda self: 1)
+
+    controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
+    controller._export = ExportService(build_default_registry())
+    controller._dataset = FakeDataset(["name"], [["Ada"]])
+
+    with qtbot.waitSignal(controller.exported, timeout=5000):
+        controller.prompt_export()
+
+    assert "Ada" in out.read_text(encoding="utf-8")
+    assert "stale" not in out.read_text(encoding="utf-8")
+
+
+def test_export_asks_before_replacing_a_file_the_save_dialog_never_named(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    """Picking a format can move the destination; consent does not transfer to that file."""
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+    from importdoctor.domain.models.export import ExportOptions
+    from importdoctor.ui.dialogs import export_dialog
+    from tests.fakes.fake_dataset import FakeDataset
+
+    typed = tmp_path / "clean.csv"  # what the save dialog asked about
+    actual = tmp_path / "clean.json"  # where the chosen format sends it
+    actual.write_text('[{"keep": "me"}]', encoding="utf-8")
+
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: None)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (str(typed), ""))
+    monkeypatch.setattr(export_dialog.ExportDialog, "exec", lambda self: 1)
+    monkeypatch.setattr(
+        export_dialog.ExportDialog,
+        "export_options",
+        lambda self: ExportOptions(format_id="json"),
+    )
+    asked: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        lambda *a, **k: asked.append(a[2]) or QMessageBox.StandardButton.No,
+    )
+
+    controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
+    controller._dataset = FakeDataset(["name"], [["Ada"]])
+    controller.prompt_export()
+
+    assert len(asked) == 1 and "clean.json" in asked[0]
+    assert actual.read_text(encoding="utf-8") == '[{"keep": "me"}]'  # declined -> untouched
+
+
+def test_changing_format_replaces_the_extension_rather_than_stacking_one() -> None:
+    """Naming a file clean.csv then choosing Excel wrote clean.csv.xlsx."""
+    from importdoctor.ui.app.workspace_controller import _with_extension
+
+    assert _with_extension("/out/clean.csv", "xlsx") == str(Path("/out/clean.xlsx"))
+    assert _with_extension("/out/clean.csv", "json") == str(Path("/out/clean.json"))
+    assert _with_extension("/out/clean.csv", "csv") == "/out/clean.csv"
+    # An extension we do not recognise is part of the name the user meant, so keep it.
+    assert _with_extension("/out/export.2026-q1", "csv") == "/out/export.2026-q1.csv"

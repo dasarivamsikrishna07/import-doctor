@@ -33,6 +33,7 @@ class MainWindow(QMainWindow):
 
     openRequested = Signal()  # user asked to open a file (controller shows the picker)
     openPathRequested = Signal(str)  # user activated a specific recent path
+    reopenWithOptionsRequested = Signal()  # re-read the file with hand-picked parse settings
     exportRequested = Signal()  # user asked to export the (cleaned) data
     exportReportRequested = Signal()  # File -> Export report (controller generates it)
     saveSessionRequested = Signal()  # File -> Save session
@@ -188,6 +189,14 @@ class MainWindow(QMainWindow):
         file_menu.addAction(open_action)
         # "Import data..." used to be a second entry wired to the very same signal as Open,
         # which gave the menu two differently-named items that did exactly the same thing.
+        # Opening auto-detects encoding/delimiter/header. This is the escape hatch for the
+        # times detection gets it wrong -- an option, not a toll booth in front of every open.
+        reopen_action = QAction("Reopen with import &options…", self)
+        reopen_action.setStatusTip(
+            "Re-read this file with encoding, delimiter and header set by hand"
+        )
+        reopen_action.triggered.connect(self.reopenWithOptionsRequested)
+        file_menu.addAction(reopen_action)
         file_menu.addSeparator()
         open_session_action = QAction("Open &session…", self)
         open_session_action.setShortcut("Ctrl+Shift+O")

@@ -224,6 +224,7 @@ def run(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - launche
     )
     window.openRequested.connect(lambda: controller.prompt_open())
     window.openPathRequested.connect(controller.prompt_open)
+    window.reopenWithOptionsRequested.connect(controller.reopen_with_options)
     window.exportRequested.connect(controller.prompt_export)
     window.exportReportRequested.connect(controller.prompt_export_report)
     window.undoRequested.connect(controller.undo)

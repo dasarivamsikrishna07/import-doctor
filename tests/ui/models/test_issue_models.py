@@ -175,3 +175,54 @@ def test_grouped_model_still_reports_severity_and_rule_for_filtering() -> None:
 
     assert model.data(model.index(0, 0), SeverityRole) == Severity.INFO.value
     assert model.data(model.index(0, 0), RuleIdRole) == "whitespace.collapse_internal"
+
+
+def _cell(rule: str, severity: Severity, row: int, column: str, message: str) -> Issue:
+    return Issue(rule, severity, message, Location(LocationScope.CELL, row, column))
+
+
+def test_severity_column_sorts_by_urgency_not_alphabetically(qtbot) -> None:
+    """Errors must lead the list.
+
+    Sorting the severity column compared the words, so "Warning" and "Info" outranked "Error"
+    and the findings that actually block an import sat at the bottom of the screen.
+    """
+    from importdoctor.ui.views.issue_explorer_view import IssueExplorerView
+
+    view = IssueExplorerView()
+    qtbot.addWidget(view)
+    view.set_grouped_issues(
+        [
+            _cell("whitespace.trim", Severity.WARNING, 1, "first_name", "leading space"),
+            _cell("casing.email_lowercase", Severity.INFO, 1, "email", "not lowercase"),
+            _cell("validity.date_invalid", Severity.ERROR, 2, "hire_date", "impossible date"),
+        ]
+    )
+    proxy = view._proxy
+    order = [proxy.index(row, 0).data() for row in range(proxy.rowCount())]
+    assert order == ["Error", "Warning", "Info"]
+
+
+def test_expanding_a_group_keeps_its_issues_under_the_summary(qtbot) -> None:
+    """Drill-down must stay attached; sorting used to scatter a group's issues."""
+    from importdoctor.ui.views.issue_explorer_view import IssueExplorerView
+
+    issues = [_cell("validity.date_invalid", Severity.ERROR, 0, "hire_date", "impossible")]
+    issues += [
+        _cell("casing.title_case", Severity.INFO, r, "dept", "not title case") for r in range(30)
+    ]
+    issues.append(_cell("casing.email_lowercase", Severity.INFO, 1, "email", "not lowercase"))
+
+    view = IssueExplorerView()
+    qtbot.addWidget(view)
+    view.set_grouped_issues(issues)
+    model, proxy = view._model, view._proxy
+
+    summary_row = next(r for r in range(model.rowCount()) if model.is_summary_row(r))
+    model.toggle_group(summary_row)
+
+    rules = [proxy.index(row, 2).data() for row in range(proxy.rowCount())]
+    first = rules.index("casing.title_case")
+    # The summary plus its thirty issues form one unbroken run.
+    assert rules[first : first + 31] == ["casing.title_case"] * 31
+    assert rules[first + 31] == "casing.email_lowercase"
