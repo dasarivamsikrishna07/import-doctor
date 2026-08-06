@@ -9,7 +9,7 @@ shape so meaning never depends on hue alone (design doc §4, accessibility). See
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 
 
@@ -67,9 +67,20 @@ class ThemeTokens:
         return out
 
 
+def scale_fonts(tokens: ThemeTokens, scale: float) -> ThemeTokens:
+    """A copy of ``tokens`` with every font size multiplied by ``scale`` (min 1px).
+
+    Qt-free so it stays unit-testable alongside the rest of the token layer.
+    """
+    if scale == 1.0:
+        return tokens
+    scaled = {key: max(1, round(size * scale)) for key, size in tokens.font.items()}
+    return replace(tokens, font=scaled)
+
+
 _SPACING = {"xs": 2, "sm": 4, "md": 8, "lg": 16, "xl": 24}
 _RADIUS = {"sm": 3, "md": 6, "lg": 10}
-_FONT = {"caption": 11, "body": 13, "subtitle": 15, "title": 20}
+_FONT = {"caption": 11, "body": 13, "subtitle": 15, "title": 20, "display": 40}
 
 _LIGHT = ThemeTokens(
     name="Light",

@@ -12,6 +12,10 @@ import os
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # Qt stays out of the import graph until run() actually launches the GUI.
+    from importdoctor.ui.themes.theme_manager import ThemeManager
 
 from importdoctor.application.config.migrations import migrate
 from importdoctor.application.config.settings import Settings
@@ -175,6 +179,21 @@ def default_log_dir() -> Path:
     return Path(base) / APP_NAME.replace(" ", "") / "logs"
 
 
+def _show_preferences(window: object, settings: Settings, themes: ThemeManager) -> None:
+    """Open Preferences and re-render the theme so a change is visible straight away.
+
+    Re-rendering matters for more than the colour scheme: the UI font scale is baked into the
+    stylesheet, so without this a user who enlarged the text would see nothing change.
+    """
+    from PySide6.QtWidgets import QDialog, QWidget
+
+    from importdoctor.ui.dialogs.preferences_dialog import PreferencesDialog
+
+    parent = window if isinstance(window, QWidget) else None
+    if PreferencesDialog(settings, parent).exec() == QDialog.DialogCode.Accepted:
+        themes.apply_from_settings()
+
+
 def run(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - launches the GUI
     """Build the app, wire the UI to the engine, and run the Qt event loop.
 
@@ -234,6 +253,9 @@ def run(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - launche
     window.normalizeHeadersRequested.connect(controller.normalize_headers)
     window.saveSessionRequested.connect(controller.prompt_save_session)
     window.openSessionRequested.connect(controller.prompt_open_session)
+    window.preferencesRequested.connect(
+        lambda: _show_preferences(window, services.settings, app.theme_manager)
+    )
     controller.undoRedoChanged.connect(window.set_undo_redo_enabled)
     controller.sessionSaved.connect(
         lambda _p: window.dashboard.set_recent(list(services.sessions.recent()))

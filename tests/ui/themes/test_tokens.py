@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from importdoctor.ui.themes import (
@@ -79,3 +81,50 @@ def test_build_stylesheet_end_to_end() -> None:
     dark = build_stylesheet(Theme.SYSTEM, system_is_dark=True)
     assert "#FFFFFF" in light
     assert light != dark  # themes produce different stylesheets
+
+
+# --- the UI font-scale setting must actually reach the stylesheet ------------------------------
+
+
+def test_scale_fonts_multiplies_every_size() -> None:
+    from importdoctor.ui.themes.tokens import scale_fonts, tokens_for
+
+    base = tokens_for(Theme.DARK)
+    scaled = scale_fonts(base, 2.0)
+    assert scaled.font == {key: size * 2 for key, size in base.font.items()}
+    # Colours and spacing are untouched -- only type size scales.
+    assert scaled.colors == base.colors
+    assert scaled.spacing == base.spacing
+
+
+def test_scale_of_one_is_the_same_tokens() -> None:
+    from importdoctor.ui.themes.tokens import scale_fonts, tokens_for
+
+    base = tokens_for(Theme.LIGHT)
+    assert scale_fonts(base, 1.0) is base
+
+
+def test_stylesheet_font_sizes_follow_the_scale() -> None:
+    """The Preferences font scale had no effect: the stylesheet set a fixed px size on every
+    widget, overriding the scaled application font."""
+    import re
+
+    from importdoctor.ui.themes.qss import build_stylesheet
+
+    def sizes(scale: float) -> list[int]:
+        css = build_stylesheet(Theme.DARK, font_scale=scale)
+        return sorted({int(n) for n in re.findall(r"font-size: (\d+)px", css)})
+
+    plain = sizes(1.0)
+    doubled = sizes(2.0)
+    assert plain, "the stylesheet should set font sizes at all"
+    assert doubled == [size * 2 for size in plain]
+
+
+def test_no_font_size_escapes_the_scale() -> None:
+    """A literal px size in the template is one the accessibility setting cannot reach."""
+    from importdoctor.ui.themes.qss import load_base_template
+
+    template = load_base_template()
+    literals = re.findall(r"font-size:\s*(\d+)px", template)
+    assert literals == [], f"hard-coded font sizes bypass the scale: {literals}"

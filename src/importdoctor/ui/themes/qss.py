@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from importlib.resources import files
 
-from importdoctor.ui.themes.tokens import Theme, ThemeTokens, tokens_for
+from importdoctor.ui.themes.tokens import Theme, ThemeTokens, scale_fonts, tokens_for
 
 _PLACEHOLDER = re.compile(r"\{([a-z0-9_.]+)\}")
 _BASE_QSS_PACKAGE = "importdoctor.ui.themes"
@@ -45,7 +45,14 @@ def load_base_template() -> str:
     return files(_BASE_QSS_PACKAGE).joinpath(_BASE_QSS_NAME).read_text(encoding="utf-8")
 
 
-def build_stylesheet(selected: Theme, *, system_is_dark: bool = False) -> str:
-    """Render the base template for a theme selection (resolving ``SYSTEM``)."""
+def build_stylesheet(
+    selected: Theme, *, system_is_dark: bool = False, font_scale: float = 1.0
+) -> str:
+    """Render the base template for a theme selection (resolving ``SYSTEM``).
+
+    ``font_scale`` multiplies the font tokens. Scaling has to happen here rather than on the
+    QApplication font: the template sets ``font-size`` on ``QWidget``, so a scaled app font was
+    overridden on every styled widget -- which is why the Preferences setting had no effect.
+    """
     tokens = tokens_for(selected, system_is_dark=system_is_dark)
-    return render_qss(load_base_template(), tokens)
+    return render_qss(load_base_template(), scale_fonts(tokens, font_scale))

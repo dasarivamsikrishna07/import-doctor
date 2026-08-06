@@ -106,7 +106,9 @@ class MarkdownReportRenderer:
             f"**Overall:** {overall} ({health.band})",
             "",
             f"- **Rows evaluated:** {health.total_rows:,}",
-            f"- **Total issues:** {health.total_issues:,}",
+            # The issue total is stated by System Information and Severity Counts already.
+            # Printing it a third time from a third source is how one report came to claim both
+            # 18 and 10 issues for the same dataset.
         ]
         if health.dimensions:
             lines += ["", "| Dimension | Score |", "|---|---|"]

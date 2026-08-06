@@ -62,9 +62,10 @@ QPushButton#PrimaryAction {
 }
 
 /* The quality score used to carry an inline stylesheet with a hard-coded pixel size, which
-   this file exists to prevent. */
+   this file exists to prevent. A literal here was just as bad: it was the one size the UI
+   font-scale setting could not reach. */
 QLabel#QualityScore {
-    font-size: 40px;
+    font-size: {font.display}px;
     font-weight: 600;
 }
 

@@ -772,6 +772,10 @@ class WorkspaceController(QObject):
         self._active_template = prep.template
         self._mapping = prep.mapping
         self._readiness = prep.readiness
+        # The report and the score must come from the same run. Leaving this behind meant an
+        # exported report paired a health score from the prepare run with rule results from the
+        # earlier plain validation, and printed two different issue totals for one dataset.
+        self._validation_report = prep.report
         self._issues = list(prep.report.issues)
         self._validation_view.start()
         self._validation_view.on_batch(self._issues)
@@ -852,6 +856,7 @@ class WorkspaceController(QObject):
         # worker result must not clobber a newer edit. This only refreshes the displayed report.
         prep = cast(PreparationResult, result)
         self._readiness = prep.readiness
+        self._validation_report = prep.report  # keep report and score from the same run
         self._issues = list(prep.report.issues)
         banner = _readiness_banner(prep)
         self._last_banner = banner

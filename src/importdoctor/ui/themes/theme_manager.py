@@ -58,11 +58,25 @@ class ThemeManager(QObject):
         """Resolve, render, and apply ``selected``; persist it; return the concrete theme."""
         self._selected = selected
         self._resolved = resolve_theme(selected, system_is_dark=self.system_is_dark())
-        self._app.setStyleSheet(build_stylesheet(selected, system_is_dark=self.system_is_dark()))
+        self._app.setStyleSheet(
+            build_stylesheet(
+                selected,
+                system_is_dark=self.system_is_dark(),
+                font_scale=self._font_scale(),
+            )
+        )
         if self._settings is not None:
             self._settings.theme = selected.value
         self.themeChanged.emit(self._resolved.value)
         return self._resolved
+
+    def _font_scale(self) -> float:
+        """The user's UI font scale, or 1.0 when there are no settings to read."""
+        return 1.0 if self._settings is None else self._settings.font_scale
+
+    def reapply(self) -> Theme:
+        """Re-render the current theme, picking up a changed font scale."""
+        return self.apply(self._selected)
 
     def apply_from_settings(self) -> Theme:
         """Apply the theme stored in settings (defaults to ``SYSTEM``)."""

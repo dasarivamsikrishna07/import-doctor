@@ -52,6 +52,7 @@ class ValidationReport:
 class _Accumulator:
     warnings: int = 0
     failures: int = 0
+    infos: int = 0
     affected_rows: set[int] = field(default_factory=set)
 
 
@@ -137,6 +138,7 @@ class RuleEngine:
                 passed=max(0, total_rows - len(acc.affected_rows)),
                 warnings=acc.warnings,
                 failures=acc.failures,
+                infos=acc.infos,
                 affected_rows=len(acc.affected_rows),
                 evaluated_rows=total_rows,
                 rule_weight=1.0,
@@ -151,6 +153,8 @@ def _record(acc: _Accumulator, issue: Issue) -> None:
         acc.failures += 1
     elif issue.severity is Severity.WARNING:
         acc.warnings += 1
+    else:
+        acc.infos += 1  # counted for reporting; does not change the rule's Outcome
     if issue.location.row is not None:
         acc.affected_rows.add(issue.location.row)
 

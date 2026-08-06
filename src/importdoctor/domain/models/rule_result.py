@@ -25,6 +25,8 @@ class RuleResult:
         affected_rows: Distinct rows with at least one issue from this rule.
         evaluated_rows: Rows evaluated.
         rule_weight: Relative importance within the dimension (default 1.0).
+        infos: Count of INFO-severity hits. Reported, but never an ``Outcome``: informational
+            findings explain a dimension without penalising it.
     """
 
     rule_id: str
@@ -35,9 +37,10 @@ class RuleResult:
     affected_rows: int
     evaluated_rows: int
     rule_weight: float = 1.0
+    infos: int = 0
 
     def __post_init__(self) -> None:
-        for name in ("passed", "warnings", "failures", "affected_rows", "evaluated_rows"):
+        for name in ("passed", "warnings", "failures", "infos", "affected_rows", "evaluated_rows"):
             if getattr(self, name) < 0:
                 raise ValueError(f"RuleResult.{name} must be non-negative")
         if self.affected_rows > self.evaluated_rows:
@@ -47,8 +50,14 @@ class RuleResult:
 
     @property
     def issue_count(self) -> int:
-        """Total issues this rule produced (warnings + failures)."""
-        return self.warnings + self.failures
+        """Total issues this rule produced, at every severity.
+
+        INFO used to be left out, so a rule that flagged rows reported "0 issues" beside a
+        non-zero affected-row count in the same table. The spec (05-health-score.md §7) has this
+        number explaining *why* a dimension is low, which it cannot do while silently dropping a
+        severity.
+        """
+        return self.warnings + self.failures + self.infos
 
     @property
     def outcome(self) -> Outcome:

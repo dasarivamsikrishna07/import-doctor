@@ -44,6 +44,7 @@ class MainWindow(QMainWindow):
     prepareForSystemRequested = Signal()  # Tools -> Prepare for system (template picker)
     normalizeHeadersRequested = Signal()  # Tools -> Normalize headers
     showShortcutsRequested = Signal()  # Help -> Keyboard shortcuts (opens the command palette)
+    preferencesRequested = Signal()  # Edit -> Preferences (theme, font scale, logging)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -232,6 +233,14 @@ class MainWindow(QMainWindow):
         self._redo_action.setEnabled(False)
         self._redo_action.triggered.connect(self.redoRequested)
         edit_menu.addAction(self._redo_action)
+        edit_menu.addSeparator()
+        # The Preferences dialog existed but nothing opened it, so the theme, font scale and
+        # log level it edits were unreachable however carefully they were implemented.
+        preferences_action = QAction("&Preferences…", self)
+        preferences_action.setShortcut("Ctrl+,")
+        preferences_action.setStatusTip("Theme, text size, and logging")
+        preferences_action.triggered.connect(self.preferencesRequested)
+        edit_menu.addAction(preferences_action)
 
         tools_menu = self.menuBar().addMenu("&Tools")
         prepare_action = QAction("&Prepare for system…", self)
