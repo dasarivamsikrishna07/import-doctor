@@ -76,6 +76,9 @@ _FORMAT_EXTENSIONS = {
 # export format replaces one of these instead of stacking a second extension on top of it.
 _DATA_EXTENSIONS = frozenset({".csv", ".tsv", ".txt", ".xlsx", ".xls", ".json", ".xml"})
 
+#: Past this many, listing the duplicate key columns in a status bar stops being readable.
+_MAX_NAMED_KEY_COLUMNS = 3
+
 
 def _with_extension(path: str, format_id: str) -> str:
     """Ensure ``path`` ends with the extension matching ``format_id`` (so re-import detects it).
@@ -321,6 +324,7 @@ class WorkspaceController(QObject):
         self._fix_service = FixService(self._dataset, self._registry)
         self._readiness = None  # fresh file: no template/dedup context yet
         self._dupe_report = None
+        self._dupe_key_columns: tuple[str, ...] = ()
         self._data_grid.set_dataset(self._dataset, source_name=self._source_name)
         self._begin_recovery()  # baseline snapshot so a crash is recoverable
         self._navigate("data")
@@ -500,12 +504,37 @@ class WorkspaceController(QObject):
 
     # --- duplicates --------------------------------------------------------------------------
 
-    def detect_duplicates(self) -> None:
-        """Scan for exact duplicate rows (all columns) on a worker; results -> review screen."""
+    def prompt_find_duplicates(self) -> None:
+        """Ask which columns identify a duplicate, then scan on those.
+
+        Comparing every column only ever finds byte-identical rows, which is not what a duplicate
+        looks like in a real export -- two records for the same customer will differ in an id, a
+        timestamp or a stale field. The service has always taken ``key_columns``; this asks.
+        """
+        if self._dataset is None:
+            self.statusChanged.emit("Open a file before looking for duplicates")
+            return
+        from importdoctor.ui.dialogs.duplicate_key_dialog import DuplicateKeyDialog
+
+        dialog = DuplicateKeyDialog([c.name for c in self._dataset.columns], self._window)
+        if self._dupe_key_columns:  # offer back whatever was chosen last time
+            dialog.set_key_columns(self._dupe_key_columns)
+        if not dialog.exec():
+            return
+        chosen = dialog.key_columns()
+        if chosen:
+            self.detect_duplicates(chosen)
+
+    def detect_duplicates(self, key_columns: Sequence[str] | None = None) -> None:
+        """Scan for duplicate rows on a worker; results -> review screen.
+
+        ``key_columns`` defaults to every column, i.e. exact whole-row duplicates.
+        """
         if self._dataset is None:
             return
-        key_columns = [c.name for c in self._dataset.columns]
-        worker = DedupWorker(self._duplicates, self._dataset, key_columns)
+        columns = list(key_columns) if key_columns else [c.name for c in self._dataset.columns]
+        self._dupe_key_columns = tuple(columns)
+        worker = DedupWorker(self._duplicates, self._dataset, columns)
         self.statusChanged.emit("Scanning for duplicates…")
         self._tasks.submit(
             worker,
@@ -523,16 +552,27 @@ class WorkspaceController(QObject):
         if stats.group_count:
             self.statusChanged.emit(
                 f"Found {stats.duplicate_rows:,} duplicate row(s) in {stats.group_count:,} group(s)"
+                f" — matched on {self._matched_on()}"
             )
         else:
-            # "Found 0 duplicate row(s)" reads as "this data is clean". The scan compares every
-            # column, so two records for the same person differing only in an id, in spacing or
-            # in capitalisation are not duplicates to it -- which is precisely how duplicates
-            # look in a real CRM or HR export. Say what was compared.
+            # "Found 0 duplicate row(s)" reads as "this data is clean", when it may only mean the
+            # scan was told to compare a column that differs between copies of the same record.
+            # Naming what was compared makes the result something the user can act on.
             self.statusChanged.emit(
-                "No duplicate rows — every column was compared, so records that differ in "
-                "any value (an id, spacing, capitalisation) do not count as duplicates"
+                f"No duplicate rows — matched on {self._matched_on()}. "
+                "Rows differing in any of those are not duplicates; use Find duplicates again "
+                "to compare fewer columns"
             )
+
+    def _matched_on(self) -> str:
+        """A short description of the columns the last scan compared."""
+        columns = self._dupe_key_columns
+        if self._dataset is not None and len(columns) == len(self._dataset.columns):
+            return "every column"
+        if len(columns) <= _MAX_NAMED_KEY_COLUMNS:
+            return ", ".join(columns)
+        head = ", ".join(columns[:_MAX_NAMED_KEY_COLUMNS])
+        return f"{head} and {len(columns) - _MAX_NAMED_KEY_COLUMNS} more"
 
     def remove_all_duplicates(self) -> None:
         """Drop every non-survivor row across all detected groups as one reversible command."""

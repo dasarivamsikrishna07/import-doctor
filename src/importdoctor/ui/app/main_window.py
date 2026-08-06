@@ -247,8 +247,9 @@ class MainWindow(QMainWindow):
         prepare_action.setShortcut("Ctrl+Shift+T")
         prepare_action.triggered.connect(self.prepareForSystemRequested)
         tools_menu.addAction(prepare_action)
-        dedup_action = QAction("Find &duplicates", self)
+        dedup_action = QAction("Find &duplicates…", self)  # ellipsis: it asks before scanning
         dedup_action.setShortcut("Ctrl+D")
+        dedup_action.setStatusTip("Choose which columns identify a duplicate, then scan")
         dedup_action.triggered.connect(self.findDuplicatesRequested)
         tools_menu.addAction(dedup_action)
         headers_action = QAction("&Normalize headers", self)

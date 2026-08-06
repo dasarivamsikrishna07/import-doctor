@@ -1091,5 +1091,60 @@ def test_no_duplicates_message_says_what_was_compared(qtbot, tmp_path) -> None:
     controller.detect_duplicates()
     qtbot.waitUntil(lambda: controller._dupe_report is not None, timeout=10000)
     message = messages[-1]
-    assert "every column was compared" in message
+    assert "matched on every column" in message
+    assert "compare fewer columns" in message  # and how to act on it
     assert "Found 0" not in message
+
+
+def test_duplicates_can_be_matched_on_chosen_columns(qtbot, tmp_path) -> None:
+    """The duplicate a CRM actually has: same person, different system id.
+
+    Comparing every column finds nothing, which is why this had to become a choice.
+    """
+    from tests.fakes.fake_dataset import FakeDataset
+
+    controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
+    controller._dataset = FakeDataset(
+        ["account_id", "company", "contact_email"],
+        [
+            ["A1001", "Acme Corp", "john.smith@acme.com"],
+            ["A1002", "Acme Corp.", "JOHN.SMITH@ACME.COM"],
+            ["A1003", "Globex", "jane.doe@globex.io"],
+        ],
+    )
+
+    controller.detect_duplicates()  # every column: the ids differ, so nothing matches
+    qtbot.waitUntil(lambda: controller._dupe_report is not None, timeout=10000)
+    assert controller._dupe_report.stats.group_count == 0
+
+    controller._dupe_report = None
+    controller.detect_duplicates(["contact_email"])  # the key that actually identifies them
+    qtbot.waitUntil(lambda: controller._dupe_report is not None, timeout=10000)
+    # Case is normalised by the detector, so the two Acme rows are one group.
+    assert controller._dupe_report.stats.group_count == 1
+    assert controller._dupe_report.stats.duplicate_rows == 1
+
+
+def test_duplicate_status_names_the_columns_it_matched_on(qtbot, tmp_path) -> None:
+    from tests.fakes.fake_dataset import FakeDataset
+
+    controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
+    controller._dataset = FakeDataset(["id", "email"], [["1", "a@b.com"], ["2", "c@d.com"]])
+    messages: list[str] = []
+    controller.statusChanged.connect(messages.append)
+
+    controller.detect_duplicates(["email"])
+    qtbot.waitUntil(lambda: controller._dupe_report is not None, timeout=10000)
+    assert "matched on email" in messages[-1]
+
+    controller._dupe_report = None
+    controller.detect_duplicates()
+    qtbot.waitUntil(lambda: controller._dupe_report is not None, timeout=10000)
+    assert "matched on every column" in messages[-1]
+
+
+def test_find_duplicates_without_a_file_is_guarded(qtbot, tmp_path) -> None:
+    controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
+    with qtbot.waitSignal(controller.statusChanged, timeout=2000) as blocker:
+        controller.prompt_find_duplicates()
+    assert "Open a file" in blocker.args[0]

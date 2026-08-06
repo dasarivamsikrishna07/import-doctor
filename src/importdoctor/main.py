@@ -248,7 +248,7 @@ def run(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - launche
     window.exportReportRequested.connect(controller.prompt_export_report)
     window.undoRequested.connect(controller.undo)
     window.redoRequested.connect(controller.redo)
-    window.findDuplicatesRequested.connect(controller.detect_duplicates)
+    window.findDuplicatesRequested.connect(controller.prompt_find_duplicates)
     window.prepareForSystemRequested.connect(controller.prompt_choose_template)
     window.normalizeHeadersRequested.connect(controller.normalize_headers)
     window.saveSessionRequested.connect(controller.prompt_save_session)

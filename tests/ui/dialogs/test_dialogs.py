@@ -63,3 +63,36 @@ def test_preferences_dialog_reads_and_writes(qtbot, tmp_path: Path) -> None:
     assert settings.theme == "dark"
     assert settings.validate_on_open is False
     assert settings.log_level == "warning"
+
+
+def test_duplicate_key_dialog_defaults_to_every_column(qtbot) -> None:
+    """Opening it and pressing OK must reproduce the old exact-duplicate behaviour."""
+    from importdoctor.ui.dialogs.duplicate_key_dialog import DuplicateKeyDialog
+
+    dialog = DuplicateKeyDialog(["account_id", "company", "contact_email"])
+    qtbot.addWidget(dialog)
+    assert dialog.key_columns() == ("account_id", "company", "contact_email")
+
+
+def test_duplicate_key_dialog_returns_only_ticked_columns(qtbot) -> None:
+    from importdoctor.ui.dialogs.duplicate_key_dialog import DuplicateKeyDialog
+
+    dialog = DuplicateKeyDialog(["account_id", "company", "contact_email"])
+    qtbot.addWidget(dialog)
+    dialog.set_key_columns(["company", "contact_email"])
+    assert dialog.key_columns() == ("company", "contact_email")  # dataset order, not click order
+
+
+def test_duplicate_key_dialog_refuses_an_empty_selection(qtbot) -> None:
+    """Comparing on no columns would make every row a duplicate of every other."""
+    from PySide6.QtWidgets import QDialogButtonBox
+
+    from importdoctor.ui.dialogs.duplicate_key_dialog import DuplicateKeyDialog
+
+    dialog = DuplicateKeyDialog(["a", "b"])
+    qtbot.addWidget(dialog)
+    ok = dialog._buttons.button(QDialogButtonBox.StandardButton.Ok)
+    assert ok.isEnabled()
+    dialog.set_key_columns([])
+    assert dialog.key_columns() == ()
+    assert not ok.isEnabled()
