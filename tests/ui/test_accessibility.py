@@ -127,3 +127,26 @@ def test_action_buttons_explain_themselves_in_the_status_bar(qtbot) -> None:
         assert all(button.statusTip() for button in buttons), (
             f"{name} has a button with no status tip"
         )
+
+
+def test_no_button_label_eats_an_ampersand() -> None:
+    """Qt treats a lone "&" as a mnemonic marker and does not draw it.
+
+    "Apply & validate" rendered as "Apply  validate" -- the character gone and a stray double
+    space left behind. A literal ampersand has to be written "&&".
+    """
+    import re
+    from pathlib import Path
+
+    ui_root = Path(__file__).resolve().parents[2] / "src" / "importdoctor" / "ui"
+    # A single & that is neither doubled nor a mnemonic on a letter directly after a quote or
+    # space at the start of the label -- i.e. one sitting between words, as a conjunction.
+    conjunction = re.compile(r'"[^"\n]*\w\s&\s\w[^"\n]*"')
+    offenders: list[str] = []
+    for path in sorted(ui_root.rglob("*.py")):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if "&&" in line:
+                continue
+            if conjunction.search(line):
+                offenders.append(f"{path.name}:{number}: {line.strip()}")
+    assert offenders == [], "write '&&' for a literal ampersand:\n" + "\n".join(offenders)

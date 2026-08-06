@@ -75,7 +75,9 @@ class MappingView(QWidget):
         actions = QHBoxLayout()
         self._auto = QPushButton("Auto-map", self)
         self._clear = QPushButton("Clear all", self)
-        self._apply = QPushButton("Apply & validate", self)
+        # "&&" renders one literal ampersand. A single "&" is a mnemonic marker, so the button
+        # read "Apply  validate" with the character silently eaten and a stray double space.
+        self._apply = QPushButton("Apply && validate", self)
         self._auto.clicked.connect(self.autoMapRequested)
         self._clear.clicked.connect(self.clearRequested)
         self._apply.clicked.connect(self.applyRequested)

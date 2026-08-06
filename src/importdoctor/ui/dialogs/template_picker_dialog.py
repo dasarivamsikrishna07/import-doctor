@@ -13,6 +13,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QPushButton,
@@ -34,7 +35,7 @@ class TemplatePickerDialog(QDialog):
         super().__init__(parent)
         self.setObjectName("TemplatePicker")
         self.setWindowTitle("Prepare for a system")
-        self.resize(560, 480)
+        self.resize(720, 480)
         self._selected: str | None = None
 
         layout = QVBoxLayout(self)
@@ -49,6 +50,12 @@ class TemplatePickerDialog(QDialog):
         self._tree = QTreeWidget(self)
         self._tree.setHeaderLabels(["System", "Details"])
         self._tree.setAccessibleName("Templates")
+        # Column 0 kept Qt's default width, so every system name in a picker of systems was
+        # elided to a bare "…" -- QuickBooks, HubSpot, Salesforce, Workday and Shopify were
+        # indistinguishable, and the category headings read "Accounti…" and "eComme…".
+        header = self._tree.header()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        header.setStretchLastSection(True)
         self._tree.itemDoubleClicked.connect(self._on_double_click)
         self._tree.currentItemChanged.connect(self._on_current_changed)
         layout.addWidget(self._tree, 1)
