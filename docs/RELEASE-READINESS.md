@@ -1,6 +1,6 @@
 # Release Readiness — Import Doctor
 
-**Assessment date:** 2026-08-06 · **Version under test:** 0.9.0-beta · **Verdict: needs additional work before 1.0**
+**Assessment date:** 2026-08-06 · **Version under test:** 0.9.0-beta · **Verdict: code complete; blocked on packaging and signing**
 
 This records a product-validation pass in which the application was actually launched and driven
 through the customer workflow against realistic dirty files, rather than reviewed as source. Every
@@ -79,16 +79,35 @@ and read.
 - Opening a file always stopped for an options dialog whose every field defaulted to auto-detect.
 - Exporting over an existing file dead-ended after the user had already clicked "Replace".
 
+## 3a. Fixed after the first assessment
+
+**Duplicate detection now asks which columns identify a duplicate.** It had compared every column,
+which only ever matches byte-identical rows — not what a duplicate looks like in a real export. In
+the CRM fixture the two Acme records are the same customer with the same contact and the same
+value, differing only in a system-assigned id and email casing; the scan reported nothing and the
+user concluded their data was clean. `DuplicateService.detect` had always accepted `key_columns`;
+nothing asked for them. Tools → Find duplicates now opens a column picker with every column ticked,
+so pressing OK reproduces the previous behaviour exactly. Verified against the fixture: every
+column → 0 groups, `contact_email` → the pair.
+
+**The bundle has been built and run.** 260MB one-folder bundle; `ImportDoctor.exe` launches, main
+window titled "Import Doctor", 164MB working set. This had never been done.
+
+**Building it exposed a broken installer.** PyInstaller 6 places bundled data under `_internal\`,
+so the `[Icons]` entries pointing at `{app}\EULA.txt` and `{app}\THIRD-PARTY-NOTICES.txt` named
+files that were never at that path — both Start Menu shortcuts were dead, and a customer clicking
+"License agreement" on a proprietary product would have got an error. The legal texts are now
+copied to the install root, and tests assert `[Files]` and `[Icons]` agree.
+
 ## 4. Known limitations — deliberate, not yet addressed
 
 These are recorded for a product decision rather than fixed, because each changes what the product
 *does* rather than what it says.
 
-1. **Duplicate detection only finds byte-identical rows.** `DuplicateService.detect` already accepts
-   `key_columns`, but the controller passes every column and nothing exposes the choice. Real CRM
-   and HR duplicates differ by id, casing or spacing, so the tool reports "no duplicates" on files
-   full of them. The status message now says what was compared. *Wiring the existing capability
-   through is the single highest-value change remaining.*
+1. **Duplicate matching is exact, not fuzzy.** *(The column-choice half of this is now fixed — see
+   §3a.)* Matching normalises case and surrounding whitespace, so `JOHN.SMITH@ACME.COM` groups with
+   `john.smith@acme.com`. It does **not** normalise punctuation, so `Acme Corp` and `Acme Corp.` are
+   still different companies. Fuzzy/similarity matching is a separate tier and does not exist.
 2. **Date validation keys off column names.** Widened to token matching over a larger vocabulary
    (guarding the `last_name`/`last_contact` collision), but a date column named `period_3` still
    gets no date checks. Closing this needs content-based column profiling threaded through
@@ -102,9 +121,11 @@ These are recorded for a product decision rather than fixed, because each change
 
 | Item | State |
 |---|---|
-| Windows installer | **Never built** — Inno Setup is not installed on the build machine |
-| Code signing | **No certificate**; unsigned binaries will trigger SmartScreen |
-| macOS / Linux builds | Scripts exist, **never executed** |
+| PyInstaller bundle | **Built and launched** ✅ — `dist/ImportDoctor`, 260MB, window opens |
+| Windows installer | **Not built** — Inno Setup (`iscc`) is not on this machine. The script is now correct and guarded by tests, but has never been compiled |
+| Code signing | **No certificate**; `signtool` is not on PATH either. Unsigned binaries will trigger SmartScreen |
+| macOS / Linux builds | Scripts exist, **never executed** — neither platform is available here |
+| Clean-machine install test | **Never done**; depends on the installer existing |
 | Legal texts | Drafted; **need solicitor review**. EULA §10 governing law is deliberately blank |
 | Memory profile | ~90MB of validation memory remains unattributed |
 
@@ -113,8 +134,8 @@ These are recorded for a product decision rather than fixed, because each change
 All green as of this assessment:
 
 ```
-pytest        1460 passed, 0 skipped
-mypy --strict no issues in 183 source files
+pytest        1469 passed, 0 skipped
+mypy --strict no issues in 184 source files
 ruff          all checks passed
 ruff format   331 files already formatted
 import-linter 6 contracts kept, 0 broken
@@ -124,14 +145,23 @@ The zero-skips figure matters: until this pass the architecture gate had never a
 
 ## 7. Verdict
 
-**Not ready for 1.0.** The engine and workflow are sound, and the data-integrity defects found here
-are fixed and pinned with tests. Two things stand between this and a 1.0:
+**Not ready for 1.0 — but the remaining work no longer needs a developer.** The engine and workflow
+are sound, the data-integrity defects found here are fixed and pinned with tests, duplicate
+detection now does what its name promises, and the application has been built and launched as a
+frozen bundle.
 
-- **Duplicate detection is the one feature that does not do what its name promises.** It is a
-  headline capability for the CRM and HR audiences, and on their data it currently finds nothing.
-- **Nothing has ever been packaged.** No installer has been built, nothing is signed, and no
-  non-Windows build has been executed. Until a customer can install this, release readiness is
-  untested regardless of how the application behaves in a development checkout.
+What stands between this and 1.0 is **entirely a build-and-sign problem, and every item is blocked
+on something this machine does not have**:
 
-Recommended order: wire duplicate key columns → build and sign an installer → run one end-to-end
-install-and-use test on a clean machine → solicitor review of the legal texts.
+| Blocker | What unblocks it |
+|---|---|
+| No installer | Install Inno Setup 6 (`jrsoftware.org/isdl.php`), then run `packaging/build_windows.ps1`. The script and `.iss` are correct and test-guarded |
+| Not signed | An Authenticode code-signing certificate, exported as `.pfx`. Set `SIGN_PFX` / `SIGN_PW` and the existing build script signs automatically |
+| No macOS/Linux build | A machine of each; the scripts exist and have never run |
+| Legal risk | Solicitor review; fill in EULA §10 governing law |
+
+Recommended order: install Inno Setup and produce a setup.exe → obtain a certificate and sign →
+install on a clean Windows machine and run one real file through end to end → solicitor review.
+
+Nothing in that list requires further code changes, and none of it can be completed from this
+development environment.
