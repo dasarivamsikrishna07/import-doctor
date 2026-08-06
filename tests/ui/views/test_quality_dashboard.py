@@ -62,3 +62,20 @@ def test_large_counts_are_formatted(qtbot) -> None:
     qtbot.addWidget(view)
     view.set_summary(_summary(total_rows=1234567))
     assert view.value_of("total_rows") == "1,234,567"
+
+
+def test_a_capped_band_says_why(qtbot) -> None:
+    """ "98 Fair" with no explanation reads as a bug; name the errors that capped it."""
+    view = QualityDashboardView()
+    qtbot.addWidget(view)
+    view.set_summary(_summary(overall=98.0, band="Fair", errors=1))
+    reason = view.band_reason_text()
+    assert "Not export-ready" in reason
+    assert "1 error must be resolved" in reason
+
+
+def test_no_errors_means_no_explanation(qtbot) -> None:
+    view = QualityDashboardView()
+    qtbot.addWidget(view)
+    view.set_summary(_summary(overall=99.0, band="Good", errors=0))
+    assert view.band_reason_text() == ""

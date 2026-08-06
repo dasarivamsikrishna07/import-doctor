@@ -64,6 +64,15 @@ class QualityDashboardView(QWidget):
         top.addWidget(self._ready)
         layout.addLayout(top)
 
+        # A high score with a middling band needs a reason on screen. "98 Fair" with no
+        # explanation reads as a bug; the errors that capped it are the explanation.
+        self._band_reason = QLabel("", self)
+        self._band_reason.setObjectName("BandReason")
+        self._band_reason.setAccessibleName("Why this band")
+        self._band_reason.setWordWrap(True)
+        self._band_reason.setVisible(False)
+        layout.addWidget(self._band_reason)
+
         # The grid used to span the whole window, so a label sat at the far left and its
         # number at the far right — over 1700px apart on a wide screen, which no one can read
         # as a pair. Bounding the block keeps each label beside its own value.
@@ -97,6 +106,9 @@ class QualityDashboardView(QWidget):
         self._score.setText("N/A" if summary.overall is None else f"{summary.overall:.0f}")
         self._band.setText(summary.band)
         self._ready.setText(_ready_text(summary.ready))
+        reason = _band_reason(summary)
+        self._band_reason.setText(reason)
+        self._band_reason.setVisible(bool(reason))
         counts = {
             "errors": summary.errors,
             "warnings": summary.warnings,
@@ -117,6 +129,25 @@ class QualityDashboardView(QWidget):
 
     def ready_text(self) -> str:
         return self._ready.text()
+
+    def band_reason_text(self) -> str:
+        """The explanation shown under the band, or "" when none is needed."""
+        return self._band_reason.text()
+
+
+def _band_reason(summary: QualitySummary) -> str:
+    """Why the band is what it is, when the number alone would mislead.
+
+    An unresolved error caps the band at Fair however high the score (05-health-score.md §3),
+    so without this the screen showed "98 Fair" and left the user to guess.
+    """
+    if summary.errors <= 0:
+        return ""
+    errors = "error" if summary.errors == 1 else "errors"
+    return (
+        f"Not export-ready: {summary.errors:,} {errors} must be resolved first. "
+        f"The score counts how much of the data is clean, not whether it can be imported."
+    )
 
 
 def _ready_text(ready: bool | None) -> str:
