@@ -21,6 +21,24 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SRC = REPO_ROOT / "src"
 
+
+def _lint_imports_executable() -> str | None:
+    """Locate ``lint-imports``, looking beside this interpreter before falling back to PATH.
+
+    Running the suite as ``.venv/bin/python -m pytest`` does not put the venv's script directory
+    on PATH, so a plain ``shutil.which`` found nothing and this contract check quietly skipped --
+    an architecture gate that reported as passing while never having run.
+    """
+    scripts = Path(sys.executable).parent
+    for name in ("lint-imports", "lint-imports.exe"):
+        candidate = scripts / name
+        if candidate.exists():
+            return str(candidate)
+    return shutil.which("lint-imports")
+
+
+LINT_IMPORTS = _lint_imports_executable()
+
 FORBIDDEN = (
     "PySide6",
     "PyQt5",
@@ -65,10 +83,11 @@ def test_domain_import_is_pure() -> None:
     assert leaked == "", f"domain imported forbidden heavy modules: {leaked}"
 
 
-@pytest.mark.skipif(shutil.which("lint-imports") is None, reason="import-linter not installed")
+@pytest.mark.skipif(LINT_IMPORTS is None, reason="import-linter not installed")
 def test_importlinter_contracts() -> None:
-    result = subprocess.run(
-        ["lint-imports"],  # noqa: S607 - resolved on PATH in dev/CI
+    # S603: the path is resolved from this interpreter's own script directory, not user input.
+    result = subprocess.run(  # noqa: S603
+        [LINT_IMPORTS],
         capture_output=True,
         text=True,
         # import-linter prints a UTF-8 box-drawing banner; without an explicit encoding
