@@ -36,7 +36,8 @@ OutputBaseFilename=ImportDoctor-{#AppVersion}-Setup
 SetupIconFile=..\src\importdoctor\ui\assets\app.ico
 ; The customer must be shown the terms before they can install, and must be able to reach the
 ; privacy policy and third-party notices afterwards without hunting for them.
-LicenseFile=..\EULA.txt
+; The customer copy, with the owner's solicitor note removed (see build_windows.ps1).
+LicenseFile=..\dist\EULA.txt
 InfoBeforeFile=..\PRIVACY.md
 UninstallDisplayIcon={app}\{#AppExeName}
 UninstallDisplayName={#AppName}
@@ -64,7 +65,7 @@ Source: "..\dist\ImportDoctor\*"; DestDir: "{app}"; Flags: ignoreversion recurse
 ; {app}\THIRD-PARTY-NOTICES.txt -- files that were not there. Both shortcuts were dead in the
 ; shipped installer. Copying them to the root keeps the shortcuts working whatever PyInstaller
 ; does with its internal layout, and puts the terms somewhere a customer can actually find.
-Source: "..\EULA.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\EULA.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\PRIVACY.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion

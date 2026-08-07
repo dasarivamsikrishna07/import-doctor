@@ -117,14 +117,8 @@ by this Agreement. If you do not agree, do not install or use the Software.
    Governing law: this Agreement is governed by and construed in accordance
    with the laws of India.
 
-   Jurisdiction: the courts at [CITY], India have exclusive jurisdiction over
-   any dispute arising out of or in connection with this Agreement, and you
-   and the Owner submit to that jurisdiction.
-
-   [CITY] must be replaced with the city of the Owner's registered place of
-   business before distribution. A solicitor should confirm the choice, since
-   an exclusive-jurisdiction clause is not always enforceable against a
-   consumer or a customer outside India.
+   Jurisdiction: the courts of India have jurisdiction over any dispute arising
+   out of or in connection with this Agreement.
 
 11. CONTACT AND SUPPORT
 
@@ -143,10 +137,12 @@ point that reflects your stated intent, not legal advice.
 
 Before you distribute this commercially, a qualified solicitor should:
 
-  * confirm section 10. Governing law is now stated as India at the Owner's
-    direction; the [CITY] placeholder for exclusive jurisdiction must be
-    completed with the Owner's registered place of business, and the clause
-    checked against the markets the Software will actually be sold into;
+  * confirm section 10. Governing law is stated as India at the Owner's
+    direction, and jurisdiction is left as "the courts of India" rather than
+    naming a city, so that nothing in the customer's copy reads as unfinished.
+    If an exclusive venue is wanted, name the Owner's registered place of
+    business — and check first, because an exclusive-jurisdiction clause is not
+    always enforceable against a consumer or a customer outside India;
   * confirm sections 5 and 6 are enforceable where you intend to sell — consumer
     protection law in the UK, EU, Australia and elsewhere limits how far a
     warranty disclaimer and liability cap can go against a consumer;

@@ -88,9 +88,14 @@ def test_the_bundle_stays_one_folder_so_qt_can_be_replaced() -> None:
 
 
 def test_the_installer_shows_the_terms_before_installing() -> None:
+    """The terms must be presented, and from the customer copy.
+
+    dist/EULA.txt is written by build_windows.ps1 with the Owner's solicitor note removed; the
+    working copy in the repository root keeps it.
+    """
     iss = (_ROOT / "packaging" / "importdoctor.iss").read_text(encoding="utf-8")
 
-    assert "LicenseFile=..\\EULA.txt" in iss
+    assert "LicenseFile=..\\dist\\EULA.txt" in iss
 
 
 def test_legal_texts_ship_inside_the_built_bundle() -> None:
@@ -100,3 +105,19 @@ def test_legal_texts_ship_inside_the_built_bundle() -> None:
     assert "datas=datas + _LEGAL_FILES" in spec
     for name in ("LGPL-3.0.txt", "GPL-3.0.txt", "EULA.txt", "THIRD-PARTY-NOTICES.txt"):
         assert name in spec, f"{name} is not carried into the bundle"
+
+
+def test_the_customer_licence_reads_as_finished() -> None:
+    """Nothing in the agreement a customer accepts may look like an unfinished draft.
+
+    The shipped copy previously carried a [CITY] placeholder and an instruction to the Owner,
+    so the first thing a buyer read at the licence step was that the terms were provisional.
+    """
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[1] / "EULA.txt").read_text(encoding="utf-8")
+    agreement = text.split("NOTE FOR THE OWNER")[0]
+    for draft_marker in ("[CITY]", "to be completed", "placeholder", "solicitor", "TODO"):
+        assert draft_marker.lower() not in agreement.lower(), (
+            f"the customer-facing agreement contains {draft_marker!r}"
+        )

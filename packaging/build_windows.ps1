@@ -75,6 +75,30 @@ if (-not $iscc) {
     return
 }
 
+# The repository copy of the EULA carries a "NOTE FOR THE OWNER" block reminding us what a
+# solicitor still has to check. That is for us, not for the customer, who otherwise reads at the
+# licence-acceptance step that the agreement they are accepting is an unreviewed draft. Ship the
+# agreement, keep the note.
+Write-Host "==> Preparing the customer copy of the licence agreement"
+$eulaSource = Join-Path (Get-Location) "EULA.txt"
+$eulaShipped = Join-Path (Get-Location) "dist/EULA.txt"
+$eulaText = Get-Content $eulaSource -Raw
+$marker = "NOTE FOR THE OWNER"
+$cut = $eulaText.IndexOf($marker)
+if ($cut -ge 0) {
+    # Drop the separator line immediately above the marker as well.
+    $before = $eulaText.Substring(0, $cut)
+    $lastRule = $before.LastIndexOf("`n---")
+    if ($lastRule -ge 0) { $before = $before.Substring(0, $lastRule) }
+    $eulaText = $before.TrimEnd() + "`r`n"
+    Write-Host "    owner note removed from the shipped copy"
+}
+New-Item -ItemType Directory -Force -Path (Split-Path $eulaShipped) | Out-Null
+Set-Content -Path $eulaShipped -Value $eulaText -Encoding utf8 -NoNewline
+if ((Get-Content $eulaShipped -Raw) -match $marker) {
+    throw "the shipped EULA still contains the owner note"
+}
+
 Write-Host "==> Compiling the installer ($version)"
 Invoke-Native -Exe $iscc -Arguments @("/DAppVersion=$version", "packaging/importdoctor.iss")
 

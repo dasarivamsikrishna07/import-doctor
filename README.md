@@ -359,7 +359,7 @@ Built on excellent open-source projects:
 
 **dasarivamsikrishna07@gmail.com**
 
-Response time: best effort, typically within 1-2 business days.
+Response time: best effort, typically within 1–2 business days.
 
 When reporting a problem, include what you were doing, what you expected, what happened
 instead, and the log file from `%LOCALAPPDATA%\ImportDoctor\logs`.

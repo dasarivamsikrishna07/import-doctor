@@ -59,3 +59,22 @@ def test_referenced_source_files_exist() -> None:
         if "dist" in source:  # produced by PyInstaller, absent until a build has run
             continue
         assert (ISS.parent / source).resolve().exists(), f"{source} does not exist"
+
+
+def test_the_installer_ships_the_stripped_licence_not_the_working_copy() -> None:
+    """The repo EULA carries a solicitor note that must never reach a customer.
+
+    It was previously shown at the licence-acceptance step and installed to disk, so the first
+    thing a buyer read was that the agreement they were accepting is an unreviewed draft.
+    build_windows.ps1 writes a stripped copy to dist/ and the installer takes it from there.
+    """
+    script = _script()
+    assert r"LicenseFile=..\dist\EULA.txt" in script, "licence prompt must use the stripped copy"
+    assert r'Source: "..\dist\EULA.txt"' in script, "installed copy must be the stripped one"
+    assert r'Source: "..\EULA.txt"' not in script, "the working copy must not be shipped"
+
+
+def test_the_build_strips_the_owner_note_and_verifies_it() -> None:
+    build = (ISS.parent / "build_windows.ps1").read_text(encoding="utf-8")
+    assert "NOTE FOR THE OWNER" in build, "the build must know which block to remove"
+    assert "throw" in build, "the build must fail if the note survives into the shipped copy"
