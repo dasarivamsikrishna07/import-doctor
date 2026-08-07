@@ -121,9 +121,13 @@ def detect_encoding(sample: bytes) -> tuple[str, float]:
     for candidate in _ranked_candidates(sample):
         if _decodes_as_delimited_text(sample, candidate):
             return _widen_ascii(candidate)
-    # Nothing verified. cp1252 decodes every byte, so it never raises and never loses data --
-    # the worst case is a wrong-looking character rather than an empty table.
-    return "cp1252", 0.0
+    # Nothing verified. latin-1 maps all 256 byte values, so it can never raise: the worst case
+    # is a wrong-looking character rather than a file that will not open.
+    #
+    # Not cp1252, which was used here before and is *not* total -- it has no mapping for 0x81,
+    # 0x8d, 0x8f, 0x90 or 0x9d, and a file containing one raised UnicodeDecodeError out of the
+    # reader. A fallback whose whole purpose is never to fail must actually never fail.
+    return "latin-1", 0.0
 
 
 def _ranked_candidates(sample: bytes) -> list[str]:

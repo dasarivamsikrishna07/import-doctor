@@ -120,6 +120,25 @@ def _row_count_issue(expected: int, emitted: int) -> Issue:
     )
 
 
+def _encoding_override_issue(attempted: str) -> Issue:
+    """The detected encoding could not decode the whole file, so the read was retried."""
+    return Issue(
+        rule_id="parser.csv.encoding-fallback",
+        severity=Severity.WARNING,
+        message=(
+            f"Some characters could not be read as {attempted}, so the file was re-read as "
+            "Latin-1. Accented characters may show incorrectly — if so, reopen with the correct "
+            "encoding using File → Reopen with import options."
+        ),
+        location=Location(LocationScope.DATASET),
+    )
+
+
+#: Maps every byte value, so a read with it can never raise. The last resort when a detected
+#: encoding turns out not to cover the whole file.
+_TOTAL_ENCODING = "latin-1"
+
+
 def _has_no_content(path: str) -> bool:
     """Whether the file holds nothing a reader could turn into rows.
 
@@ -385,6 +404,11 @@ class CsvParser(StreamingParser):
                     name: [to_cell_value(value) for value in batch.column(i).to_pylist()]
                     for i, name in enumerate(names)
                 }
+        except UnicodeDecodeError:
+            # The detected encoding does not cover the whole file. Re-read what is left with an
+            # encoding that maps every byte instead of letting the decode error reach the user.
+            issues.append(_encoding_override_issue(encoding))
+            yield from self._pandas_batches(path, options, _TOTAL_ENCODING, names, emitted, issues)
         except pa.ArrowInvalid as exc:
             if options.on_bad_row is BadRowPolicy.FAIL:
                 raise ParseError(
@@ -483,6 +507,11 @@ class CsvParser(StreamingParser):
             # That is an empty result, not a failure, and must not escape as a pandas type
             # (rule 14: no raw third-party exceptions past the service boundary).
             return
+        except UnicodeDecodeError:
+            # Detection is a sample-based guess and the sample can be unrepresentative. Rather
+            # than fail the file, re-read it with an encoding that maps every byte.
+            kwargs["encoding"] = _TOTAL_ENCODING
+            frames = pd.read_csv(path, **kwargs)
         for frame in frames:
             yield {
                 # A short row is padded with NaN; that is an empty cell, not the text "nan".

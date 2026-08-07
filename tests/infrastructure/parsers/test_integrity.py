@@ -149,3 +149,30 @@ def test_line_counting_survives_a_chunk_boundary(tmp_path: Path) -> None:
     assert len(filler) > integrity._SCAN_CHUNK * 2
     path = _write(tmp_path, "big.csv", b"id,name\n" + filler)
     assert expected_data_rows(scan_source_shape(path), has_header=True) == 200_000
+
+
+def test_quote_parity_is_correct_across_many_blocks(tmp_path: Path) -> None:
+    """A 2.6 MB public dataset with balanced quotes was reported as ending inside one.
+
+    Collapsing "" per block miscounted the pairs that straddled a block boundary. Parity of the
+    raw count is exact, because the escape form contributes two quotes and two never flips it.
+    """
+    from importdoctor.infrastructure.parsers import integrity
+
+    row = b'0.23,"Ideal","E","SI2",61.5,55,326\n'
+    body = row * ((integrity._SCAN_CHUNK * 3) // len(row))
+    path = _write(tmp_path, "wide.csv", b'"carat","cut","color","clarity","d","t","p"\n' + body)
+    assert path  # file written
+    shape = scan_source_shape(path)
+    assert shape.ends_inside_quote is False
+    assert shape.quote_free is False
+
+
+def test_escaped_quotes_across_a_block_boundary_stay_balanced(tmp_path: Path) -> None:
+    """The exact case the old collapsing logic got wrong."""
+    from importdoctor.infrastructure.parsers import integrity
+
+    # Land a "" pair precisely on the boundary between two read blocks.
+    filler = b"a" * (integrity._SCAN_CHUNK - 1)
+    path = _write(tmp_path, "split.csv", b"id\n" + filler + b'""tail\n')
+    assert scan_source_shape(path).ends_inside_quote is False

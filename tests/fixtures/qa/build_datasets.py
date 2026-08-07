@@ -9,6 +9,7 @@ Every file records its own ground truth (expected data rows and columns) so the 
 nothing was lost or invented rather than assuming it.
 """
 
+# ruff: noqa: E501  - the long literals and odd characters are the fixtures
 from __future__ import annotations
 
 import json
@@ -22,8 +23,16 @@ OUT.mkdir(parents=True, exist_ok=True)
 truth: dict[str, dict[str, object]] = {}
 
 
-def csv_file(name: str, header: str, rows: list[str], *, encoding: str = "utf-8",
-             bom: bool = False, eol: str = "\n", trailing: str = "") -> None:
+def csv_file(
+    name: str,
+    header: str,
+    rows: list[str],
+    *,
+    encoding: str = "utf-8",
+    bom: bool = False,
+    eol: str = "\n",
+    trailing: str = "",
+) -> None:
     body = eol.join([header, *rows]) + eol + trailing
     data = body.encode(encoding)
     if bom:
@@ -68,9 +77,9 @@ csv_file(
     "02_hr_payroll_cp1252.csv",
     "Payroll Ref,Name,NI Number,Pay Period,Gross Pay,Tax,Net Pay",
     [
-        "PR-0001,A. Okonkwo,QQ123456C,05/04/2026,\"£3,450.00\",\"£690.00\",\"£2,760.00\"",
-        "PR-0002,S. Dubois,QQ234567D,05/04/2026,\"£2,980.50\",\"£596.10\",\"£2,384.40\"",
-        "PR-0003,L. O'Connor,QQ345678A,05/04/2026,\"£4,120.00\",\"£824.00\",\"£3,296.00\"",
+        'PR-0001,A. Okonkwo,QQ123456C,05/04/2026,"£3,450.00","£690.00","£2,760.00"',
+        'PR-0002,S. Dubois,QQ234567D,05/04/2026,"£2,980.50","£596.10","£2,384.40"',
+        'PR-0003,L. O\'Connor,QQ345678A,05/04/2026,"£4,120.00","£824.00","£3,296.00"',
     ],
     encoding="cp1252",
 )
@@ -95,7 +104,7 @@ csv_file(
     [
         'INV-2026-0001,Acme Ltd,2026-01-05,2026-02-04,"1,000.00",200.00,"1,200.00",GBP,Paid',
         'INV-2026-0002,Globex FZE,2026-01-12,2026-02-11,"2.500,00","500,00","3.000,00",EUR,Outstanding',
-        'INV-2026-0003,Initech GmbH,2026-02-01,2026-03-03,(750.00),(150.00),(900.00),EUR,Credit Note',
+        "INV-2026-0003,Initech GmbH,2026-02-01,2026-03-03,(750.00),(150.00),(900.00),EUR,Credit Note",
         'INV-2026-0004,Umbrella KK,2026-02-14,2026-03-16,"3,200,000",0,"3,200,000",JPY,Paid',
     ],
 )
@@ -181,7 +190,12 @@ csv_file(
     "Belegnummer;Kunde;Datum;Betrag\nRE-001;Müller GmbH;05.01.2026;1.234,56\n"
     "RE-002;Schmidt AG;12.01.2026;987,00\nRE-003;Weber KG;19.01.2026;2.500,00\n".encode("cp1252")
 )
-truth["12_accounting_semicolon.csv"] = {"rows": 3, "cols": 4, "encoding": "cp1252", "note": "semicolon"}
+truth["12_accounting_semicolon.csv"] = {
+    "rows": 3,
+    "cols": 4,
+    "encoding": "cp1252",
+    "note": "semicolon",
+}
 print(f"  {'12_accounting_semicolon.csv':38} {3:>5} rows x {4:>2} cols  cp1252 (semicolon)")
 
 # -- 13-15. Excel workbooks ---------------------------------------------------------------------

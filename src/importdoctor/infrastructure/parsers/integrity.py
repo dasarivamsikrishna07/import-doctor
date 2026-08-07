@@ -49,10 +49,8 @@ def scan_source_shape(path: str, quote_char: str = '"') -> SourceShape:
     and always balanced, so an odd remainder means a field was opened and never closed.
     """
     quote = quote_char.encode("utf-8", errors="replace")[:1] or b'"'
-    doubled = quote * 2
     lines = 0
     quotes = 0
-    trailing_quote = False  # a quote split across a chunk boundary
     remainder = b""  # a line split across a chunk boundary
     with Path(path).open("rb") as handle:
         while True:
@@ -63,12 +61,12 @@ def scan_source_shape(path: str, quote_char: str = '"') -> SourceShape:
             # cheap; the carried remainder keeps a line straddling a boundary counted once.
             *complete, remainder = (remainder + block).split(b"\n")
             lines += sum(1 for line in complete if line.strip(_BLANK))
-            # Stitch a doubled quote that straddles the boundary back together before collapsing.
-            if trailing_quote:
-                block = quote + block
-            collapsed = block.replace(doubled, b"")
-            quotes += collapsed.count(quote)
-            trailing_quote = collapsed.endswith(quote) and block.endswith(quote)
+            # Every quote, escaped or not. The escape form "" contributes two, and two never
+            # changes parity, so the total's parity *is* the unescaped parity -- no pairing up
+            # required. An earlier version tried to collapse "" per block and miscounted the
+            # pairs straddling a block boundary, reporting an open quote on a 2.6 MB public
+            # dataset whose quotes were perfectly balanced.
+            quotes += block.count(quote)
     # A file not ending in a newline still holds a final record.
     if remainder.strip(_BLANK):
         lines += 1

@@ -181,3 +181,30 @@ def test_a_well_formed_file_reports_nothing_at_all(importer, tmp_path: Path) -> 
     assert result.issues == []
     assert result.stats.rows_emitted == 2
     assert result.stats.rows_skipped == 0
+
+
+# --- encodings must never fail the read ---------------------------------------------------------
+
+
+def test_a_byte_no_codepage_maps_does_not_raise(importer, tmp_path: Path) -> None:
+    """UnicodeDecodeError reached the user from a file containing 0x81.
+
+    The fallback was cp1252, which has no mapping for 0x81, 0x8d, 0x8f, 0x90 or 0x9d -- a
+    last-resort encoding whose purpose is never to fail must actually never fail.
+    """
+    data = b"id,name\n1,ADMIN\xe2\x80\xae\x00\n2,caf\x81\n3,plain\n"
+    result = _open(importer, tmp_path, "u.csv", data)
+    assert result.dataset.n_rows() == 3
+
+
+@pytest.mark.parametrize("byte", [0x81, 0x8D, 0x8F, 0x90, 0x9D])
+def test_every_byte_cp1252_cannot_map_still_opens(importer, tmp_path: Path, byte: int) -> None:
+    data = b"id,name\n1,a" + bytes([byte]) + b"b\n2,plain\n"
+    result = _open(importer, tmp_path, f"b{byte}.csv", data)
+    assert result.dataset.n_rows() == 2
+
+
+def test_null_bytes_and_direction_overrides_do_not_crash(importer, tmp_path: Path) -> None:
+    data = "id,name\n1,ADMIN‮\x00\n2,​zero\n3,\U0001f4a9\n".encode()
+    result = _open(importer, tmp_path, "attack.csv", data)
+    assert result.dataset.n_rows() == 3

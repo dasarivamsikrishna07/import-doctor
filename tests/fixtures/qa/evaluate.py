@@ -14,10 +14,9 @@ from pathlib import Path
 
 sys.path.insert(0, r"C:\Users\dasari\Documents\doctool\src")
 
-from importdoctor.domain.errors import ImportDoctorError  # noqa: E402
-from importdoctor.domain.models.export import ExportOptions  # noqa: E402
-from importdoctor.domain.models.issue import Severity  # noqa: E402
-from importdoctor.main import build_services  # noqa: E402
+from importdoctor.domain.errors import ImportDoctorError
+from importdoctor.domain.models.export import ExportOptions
+from importdoctor.main import build_services
 
 DATA = Path(sys.argv[1])
 WORK = Path(tempfile.mkdtemp(prefix="qa_"))
@@ -49,7 +48,7 @@ for path in sorted(DATA.iterdir()):
         defects.append(f"{name}: refused a legitimate file - {exc}")
         summary.append((name, "REFUSED", "-", "-", "defect"))
         continue
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         print(f"  RAW CRASH: {type(exc).__name__}: {exc}")
         defects.append(f"{name}: RAW CRASH {type(exc).__name__}: {exc}")
         summary.append((name, "CRASH", "-", "-", "defect"))
@@ -57,7 +56,9 @@ for path in sorted(DATA.iterdir()):
 
     ds = result.dataset
     n_rows, n_cols = ds.n_rows(), len(ds.columns)
-    print(f"  parsed        : {n_rows} rows x {n_cols} cols, encoding={result.stats.encoding_used!r}")
+    print(
+        f"  parsed        : {n_rows} rows x {n_cols} cols, encoding={result.stats.encoding_used!r}"
+    )
 
     # 2/3. reader findings, and row/column preservation against ground truth
     reader = [(i.severity.value, i.rule_id) for i in result.issues]
