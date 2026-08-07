@@ -16,10 +16,10 @@ from pathlib import Path
 
 sys.path.insert(0, r"C:\Users\dasari\Documents\doctool\src")
 
-from importdoctor.application.services.fix_service import FixService  # noqa: E402
-from importdoctor.domain.errors import ImportDoctorError  # noqa: E402
-from importdoctor.domain.models.export import ExportOptions  # noqa: E402
-from importdoctor.main import build_services  # noqa: E402
+from importdoctor.application.services.fix_service import FixService
+from importdoctor.domain.errors import ImportDoctorError
+from importdoctor.domain.models.export import ExportOptions
+from importdoctor.main import build_services
 
 DATA = Path(sys.argv[1])
 LIMIT_MB = float(sys.argv[2]) if len(sys.argv) > 2 else 12.0
@@ -48,7 +48,7 @@ for path in sorted(DATA.iterdir()):
         defects.append(f"{name}: refused - {exc}")
         rows_out.append((name, f"{size_mb:.1f}", "REFUSED", "-", "-", str(exc)[:40]))
         continue
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         defects.append(f"{name}: RAW CRASH {type(exc).__name__}: {exc}")
         rows_out.append((name, f"{size_mb:.1f}", "CRASH", "-", "-", type(exc).__name__))
         continue
@@ -72,7 +72,8 @@ for path in sorted(DATA.iterdir()):
         status = "ROWS"
     else:
         diffs = [
-            (r, c) for r in range(len(cells0))
+            (r, c)
+            for r in range(len(cells0))
             for c in range(len(names0))
             if cells0[r][c] != cells_a[r][c]
         ]
@@ -113,7 +114,8 @@ for path in sorted(DATA.iterdir()):
                 fix_status = "SHAPE"
             else:
                 diffs = [
-                    (r, c) for r in range(len(cells1))
+                    (r, c)
+                    for r in range(len(cells1))
                     for c in range(len(names1))
                     if cells1[r][c] != cells_b[r][c]
                 ]

@@ -57,3 +57,41 @@ def test_default_dirs_are_absolute() -> None:
     assert default_data_dir().is_absolute()
     assert default_log_dir().is_absolute()
     assert default_log_dir().name == "logs"
+
+
+def test_windows_uses_the_appdata_tree_not_a_unix_dot_directory(monkeypatch) -> None:
+    """XDG paths on Windows put data in ~/.local, outside the tree IT backs up.
+
+    The documented log location was %LOCALAPPDATA%\ImportDoctor\logs, so a support engineer
+    following the manual would not have found a customer's log file.
+    """
+    import sys as _sys
+
+    from importdoctor.main import default_data_dir, default_log_dir
+
+    monkeypatch.setattr(_sys, "platform", "win32")
+    monkeypatch.setenv("LOCALAPPDATA", r"C:\Users\test\AppData\Local")
+    assert default_data_dir() == Path(r"C:\Users\test\AppData\Local\ImportDoctor")
+    assert default_log_dir() == Path(r"C:\Users\test\AppData\Local\ImportDoctor\logs")
+
+
+def test_macos_uses_library_paths(monkeypatch) -> None:
+    import sys as _sys
+
+    from importdoctor.main import default_data_dir, default_log_dir
+
+    monkeypatch.setattr(_sys, "platform", "darwin")
+    assert default_data_dir().parts[-3:] == ("Library", "Application Support", "ImportDoctor")
+    assert default_log_dir().parts[-3:] == ("Library", "Logs", "ImportDoctor")
+
+
+def test_linux_keeps_xdg(monkeypatch, tmp_path) -> None:
+    import sys as _sys
+
+    from importdoctor.main import default_data_dir, default_log_dir
+
+    monkeypatch.setattr(_sys, "platform", "linux")
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "share"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    assert default_data_dir() == tmp_path / "share" / "ImportDoctor"
+    assert default_log_dir() == tmp_path / "state" / "ImportDoctor" / "logs"

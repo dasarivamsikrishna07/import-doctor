@@ -9,6 +9,7 @@ the GUI. See ``docs/02-architecture/04-dependency-injection.md``.
 from __future__ import annotations
 
 import os
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -167,16 +168,35 @@ def resolve_app_version() -> str:
         return "0.0.0"
 
 
+_APP_DIR_NAME = APP_NAME.replace(" ", "")
+
+
 def default_data_dir() -> Path:
-    """OS user-data directory for Import Doctor (recovery/sessions/config)."""
+    """OS user-data directory for Import Doctor (recovery/sessions/config).
+
+    Each platform's own convention, per ``docs/02-architecture/07-error-handling-and-logging.md``.
+    XDG paths were used everywhere, which put a Unix-style hidden ``.local`` directory in the
+    Windows user profile: outside the AppData tree that backup and roaming policy target, and
+    not where the documentation told support staff to look.
+    """
+    if sys.platform == "win32":
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        return Path(base) / _APP_DIR_NAME
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / _APP_DIR_NAME
     base = os.environ.get("XDG_DATA_HOME") or os.path.join(Path.home(), ".local", "share")
-    return Path(base) / APP_NAME.replace(" ", "")
+    return Path(base) / _APP_DIR_NAME
 
 
 def default_log_dir() -> Path:
     """OS user log directory for Import Doctor."""
+    if sys.platform == "win32":
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        return Path(base) / _APP_DIR_NAME / "logs"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Logs" / _APP_DIR_NAME
     base = os.environ.get("XDG_STATE_HOME") or os.path.join(Path.home(), ".local", "state")
-    return Path(base) / APP_NAME.replace(" ", "") / "logs"
+    return Path(base) / _APP_DIR_NAME / "logs"
 
 
 def _show_preferences(window: object, settings: Settings, themes: ThemeManager) -> None:
