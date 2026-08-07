@@ -1,0 +1,6 @@
+id,payload
+1,=cmd|' /C calc'!A0
+2,+1 (555) 123-4567
+3,-150.00
+4,@SUM(A1:A9)
+5,	tabbed

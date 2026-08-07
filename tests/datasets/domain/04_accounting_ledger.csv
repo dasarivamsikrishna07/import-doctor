@@ -1,0 +1,5 @@
+Invoice No,Customer,Issue Date,Due Date,Net,VAT,Gross,Currency,Status
+INV-2026-0001,Acme Ltd,2026-01-05,2026-02-04,"1,000.00",200.00,"1,200.00",GBP,Paid
+INV-2026-0002,Globex FZE,2026-01-12,2026-02-11,"2.500,00","500,00","3.000,00",EUR,Outstanding
+INV-2026-0003,Initech GmbH,2026-02-01,2026-03-03,(750.00),(150.00),(900.00),EUR,Credit Note
+INV-2026-0004,Umbrella KK,2026-02-14,2026-03-16,"3,200,000",0,"3,200,000",JPY,Paid

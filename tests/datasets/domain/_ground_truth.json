@@ -1,0 +1,92 @@
+{
+  "01_hr_workday_staff.csv": {
+    "rows": 5,
+    "cols": 9,
+    "encoding": "utf-8",
+    "note": ""
+  },
+  "02_hr_payroll_cp1252.csv": {
+    "rows": 3,
+    "cols": 7,
+    "encoding": "cp1252",
+    "note": ""
+  },
+  "03_crm_hubspot_contacts.csv": {
+    "rows": 4,
+    "cols": 10,
+    "encoding": "utf-8",
+    "note": ""
+  },
+  "04_accounting_ledger.csv": {
+    "rows": 4,
+    "cols": 9,
+    "encoding": "utf-8",
+    "note": ""
+  },
+  "05_gov_spend_over_25k.csv": {
+    "rows": 4,
+    "cols": 7,
+    "encoding": "utf-8",
+    "note": ""
+  },
+  "06_healthcare_appointments.csv": {
+    "rows": 5,
+    "cols": 7,
+    "encoding": "utf-8",
+    "note": ""
+  },
+  "07_ecommerce_shopify_products.csv": {
+    "rows": 3,
+    "cols": 10,
+    "encoding": "utf-8",
+    "note": ""
+  },
+  "08_education_school_census.csv": {
+    "rows": 4,
+    "cols": 8,
+    "encoding": "utf-8",
+    "note": ""
+  },
+  "09_hr_trailing_blanks.csv": {
+    "rows": 2,
+    "cols": 3,
+    "encoding": "utf-8",
+    "note": ""
+  },
+  "10_crm_duplicates.csv": {
+    "rows": 4,
+    "cols": 4,
+    "encoding": "utf-8",
+    "note": ""
+  },
+  "11_accounting_crlf.csv": {
+    "rows": 3,
+    "cols": 3,
+    "encoding": "utf-8",
+    "note": ""
+  },
+  "12_accounting_semicolon.csv": {
+    "rows": 3,
+    "cols": 4,
+    "encoding": "cp1252",
+    "note": "semicolon"
+  },
+  "13_hr_staff.xlsx": {
+    "rows": 3,
+    "cols": 5,
+    "encoding": "xlsx",
+    "note": ""
+  },
+  "14_ecommerce_orders.xlsx": {
+    "rows": 4,
+    "cols": 6,
+    "encoding": "xlsx",
+    "note": ""
+  },
+  "15_healthcare_referrals.xlsx": {
+    "rows": 3,
+    "cols": 5,
+    "encoding": "xlsx",
+    "note": ""
+  }
+}

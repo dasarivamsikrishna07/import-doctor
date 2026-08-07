@@ -1,0 +1,6 @@
+Employee ID,First Name,Last Name,Work Email,Hire Date,Department,Job Title,Location,Manager
+E00412,Amara,Okonkwo,amara.okonkwo@example.org,2019-03-14,Engineering,Senior Engineer,Leeds,E00101
+E00413,Séverine,Dubois,severine.dubois@example.org,2021-11-02,Finance,Analyst,Paris,E00108
+E00414,Liam,O'Connor,liam.oconnor@example.org,2018-07-30,Engineering,Principal Engineer,Dublin,E00101
+E00415,Wei,Zhang,wei.zhang@example.org,2022-01-17,Research,Data Scientist,Manchester,E00120
+E00416,Priya,Raghunathan,priya.r@example.org,2020-09-08,Engineering,Engineer,Bengaluru,E00101

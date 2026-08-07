@@ -1,0 +1,5 @@
+﻿Record ID,First Name,Last Name,Email,Phone Number,Company Name,Street Address,City,Postal Code,Lifecycle Stage
+5011,John,Smith,john.smith@acme.example,+44 20 7946 0958,Acme Ltd,"12 High Street, Unit 4",London,EC1A 1BB,Customer
+5012,Fatima,Al-Rashid,f.alrashid@globex.example,+971 4 123 4567,Globex FZE,"Office 21, Building 3",Dubai,00000,Lead
+5013,Hans,Müller,hans.mueller@initech.example,+49 30 12345678,Initech GmbH,"Hauptstraße 7",Berlin,10115,Opportunity
+5014,Yuki,Tanaka,yuki.tanaka@umbrella.example,+81 3 1234 5678,Umbrella KK,"2-4-1 Shibuya",Tokyo,150-0002,Customer

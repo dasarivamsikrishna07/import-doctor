@@ -1,0 +1,5 @@
+Account ID,Company,Contact Email,Annual Value
+A1001,Acme Ltd,john.smith@acme.example,45000
+A1002,Acme Ltd.,JOHN.SMITH@ACME.EXAMPLE,45000
+A1003,Globex FZE,jane.doe@globex.example,38500
+A1004,Initech GmbH,hans.mueller@initech.example,22750

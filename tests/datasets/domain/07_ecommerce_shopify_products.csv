@@ -1,0 +1,6 @@
+Handle,Title,Body (HTML),Vendor,Type,Tags,Published,Variant SKU,Variant Price,Variant Inventory Qty
+ceramic-mug,Ceramic Mug,"<p>Stoneware mug.
+Dishwasher safe.</p>",Acme,Drinkware,"kitchen,gift",TRUE,MUG-001,12.99,340
+linen-throw,Linen Throw,"<p>Washed linen.
+120 x 180 cm.</p>",Globex,Home,"bedroom,linen",TRUE,THR-014,48.00,52
+oak-board,Oak Board,"<p>Solid oak, oiled finish.</p>",Initech,Kitchen,"kitchen,wood",FALSE,BRD-props,29.50,0

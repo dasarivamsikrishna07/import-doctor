@@ -1,0 +1,13 @@
+# Downloaded public data: present on disk for local testing, deliberately not committed.
+#
+# 470 MB of third-party files would live in this repository's history forever, slow every clone,
+# and raise redistribution questions we have no reason to take on. They are reproducible instead:
+#
+#     python tests/fixtures/qa/fetch_corpus.py         tests/datasets/corpus
+#     python tests/fixtures/qa/fetch_real_datasets.py  tests/datasets/real
+#     python tests/fixtures/qa/build_datasets.py       tests/datasets/domain
+#
+# Kept in git: adversarial/ and domain/ — small, generated here, and needed for the suite to run.
+real/
+corpus/
+matrix/

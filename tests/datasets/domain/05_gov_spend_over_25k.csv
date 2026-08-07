@@ -1,0 +1,5 @@
+Department Family,Entity,Date,Expense Type,Supplier,Transaction Number,Amount
+Cabinet Office,Government Digital Service,31/01/2026,IT Services,"Acme Consulting Ltd",GDS0012345,"£48,750.00"
+Cabinet Office,Government Digital Service,15/02/2026,Professional Fees,"Globex Advisory LLP",GDS0012346,"£126,400.00"
+Department for Education,Standards Agency,28/02/2026,Estates,"Initech Facilities",DFE0098765,"£31,200.50"
+Ministry of Justice,HM Courts Service,02/03/2026,Travel,"Umbrella Travel Ltd",MOJ0054321,"£27,015.00"

@@ -1,0 +1,6 @@
+Appointment ID,NHS Number,Patient Surname,Date of Birth,Appointment Date,Clinic,Status
+APP-100001,943 476 5919,Okonkwo,1985-06-12,2026-04-01,Cardiology,Attended
+APP-100002,943 476 5920,Dubois,1979-11-30,2026-04-01,Dermatology,Did Not Attend
+APP-100003,943 476 5921,O'Connor,1992-02-29,2026-04-02,Orthopaedics,Attended
+APP-100004,943 476 5922,Zhang,2001-08-05,2026-04-02,Cardiology,Cancelled
+APP-100005,943 476 5923,Raghunathan,1968-01-19,2026-04-03,Endocrinology,Attended
