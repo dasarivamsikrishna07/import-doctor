@@ -176,3 +176,21 @@ def test_escaped_quotes_across_a_block_boundary_stay_balanced(tmp_path: Path) ->
     filler = b"a" * (integrity._SCAN_CHUNK - 1)
     path = _write(tmp_path, "split.csv", b"id\n" + filler + b'""tail\n')
     assert scan_source_shape(path).ends_inside_quote is False
+
+
+def test_multibyte_encodings_are_not_measured_by_a_byte_scan() -> None:
+    """UTF-16 files raised a false "rows are missing" error.
+
+    A scan that counts b"\n" cannot measure a two-byte encoding; the byte-order mark alone put
+    the count out by one on every UTF-16 file tested.
+    """
+    from importdoctor.infrastructure.parsers.integrity import is_byte_oriented
+
+    assert is_byte_oriented("utf-8") is True
+    assert is_byte_oriented("cp1252") is True
+    assert is_byte_oriented("latin-1") is True
+    assert is_byte_oriented(None) is True
+    assert is_byte_oriented("utf-16") is False
+    assert is_byte_oriented("utf-16-le") is False
+    assert is_byte_oriented("UTF_16_BE") is False
+    assert is_byte_oriented("utf-32") is False

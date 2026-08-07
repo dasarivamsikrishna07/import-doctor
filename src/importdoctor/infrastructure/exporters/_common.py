@@ -20,10 +20,15 @@ _RISKY_PREFIXES = frozenset({"=", "+", "-", "@", "\t", "\r"})
 #: nothing trailing -- so only values a spreadsheet reads as a number qualify for the exemption.
 _PLAIN_NUMBER = re.compile(r"[+-]?\d+(?:\.\d+)?")
 
-#: A sign followed only by digits, spaces, brackets, dots and dashes: the shape of an
-#: international telephone number. Nothing here can name a function, reference a cell or open a
-#: DDE channel, so no formula can execute however a spreadsheet parses it (see §11).
-_INERT_AFTER_SIGN = re.compile(r"[+-][\d ()./\-]*")
+#: A sign followed only by digits, spaces, brackets, separators and an optional exponent: the
+#: shape of a phone number, a European decimal, or a value in scientific notation. Nothing here
+#: can name a function, reference a cell or open a DDE channel, so no formula can execute however
+#: a spreadsheet parses it (see §11). "e" is admitted only as an exponent marker before digits,
+#: never as the start of a name.
+#:
+#: Scientific notation and comma decimals were missing and got quoted: a research dataset exported
+#: -7.56480581685e-05 as '-7.56480581685e-05, and a sales export did the same to -93,4724.
+_INERT_AFTER_SIGN = re.compile(r"[+-][\d ()./,\-]*(?:[eE][+-]?\d+)?")
 
 
 class AtomicWriter:

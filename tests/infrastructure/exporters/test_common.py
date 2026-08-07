@@ -106,7 +106,8 @@ def test_plain_numbers_are_never_quoted(value: str) -> None:
         "-1+1",  # arithmetic: a spreadsheet really would evaluate this
         "=cmd|' /C calc'!A0",
         "@SUM(A1:A9)",
-        "-1,000.00",  # thousands separators are not accepted by the numeric exemption
+        # NB "-1,000.00" is deliberately NOT here. It has no letter, no "!" and no "|", so no
+        # formula can execute; quoting it only corrupted accounting exports.
     ],
 )
 def test_values_that_only_look_numeric_are_still_neutralized(value: str) -> None:
@@ -156,3 +157,28 @@ def test_every_known_injection_payload_is_still_neutralized(payload: str) -> Non
     text, sanitized = sanitize_formula(payload, FormulaSafety.PREFIX_QUOTE)
     assert text == "'" + payload
     assert sanitized is True
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "-7.56480581685e-05",  # scientific notation in a research dataset
+        "-2.44929359829e-15",
+        "+1.5E+10",
+        "-93,4724",  # European decimal in a sales export
+        "-1.234,56",
+    ],
+)
+def test_scientific_and_european_numbers_are_not_quoted(value: str) -> None:
+    """These came back from a real export with a leading apostrophe attached."""
+    text, sanitized = sanitize_formula(value, FormulaSafety.PREFIX_QUOTE)
+    assert text == value
+    assert sanitized is False
+
+
+@pytest.mark.parametrize("payload", ["-e1|cmd", "+e", "-1e", "=1e5", "@1e5"])
+def test_exponent_lookalikes_are_still_neutralized(payload: str) -> None:
+    """ "e" is admitted only as an exponent marker before digits, never to start a name."""
+    text, sanitized = sanitize_formula(payload, FormulaSafety.PREFIX_QUOTE)
+    assert sanitized is True, f"{payload!r} should not be exempt"
+    assert text == "'" + payload

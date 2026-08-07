@@ -39,7 +39,11 @@ from importdoctor.infrastructure.parsers.base import (
     dedupe_names,
     empty_input_issue,
 )
-from importdoctor.infrastructure.parsers.integrity import expected_data_rows, scan_source_shape
+from importdoctor.infrastructure.parsers.integrity import (
+    expected_data_rows,
+    is_byte_oriented,
+    scan_source_shape,
+)
 
 _PREVIEW_ROWS = 10
 _SNIFF_ROWS = 20
@@ -280,7 +284,13 @@ class CsvParser(StreamingParser):
         mismatch = self._delimiter_disagreement(path, options)
         if mismatch is not None:
             issues.append(mismatch)
-        expected = expected_data_rows(shape, has_header=options.has_header is not False)
+        # A byte-level scan cannot measure a multi-byte encoding, so no count is claimed for
+        # one rather than a wrong one being reported.
+        expected = (
+            expected_data_rows(shape, has_header=options.has_header is not False)
+            if is_byte_oriented(options.encoding)
+            else None
+        )
         skipped = 0
         if expected is not None and expected > rows_emitted:
             skipped = expected - rows_emitted

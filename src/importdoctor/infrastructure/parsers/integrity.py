@@ -77,6 +77,20 @@ def scan_source_shape(path: str, quote_char: str = '"') -> SourceShape:
     )
 
 
+#: Encodings whose code units are wider than a byte. A scan that counts b"\n" and splits on it
+#: cannot measure these: a UTF-16 file's byte-order mark and padding bytes put the count out by
+#: one, which raised a false "rows are missing" error on perfectly good files.
+_MULTIBYTE_PREFIXES = ("utf-16", "utf-32")
+
+
+def is_byte_oriented(encoding: str | None) -> bool:
+    """Whether a byte-level line scan can measure a file in this encoding."""
+    if not encoding:
+        return True
+    lowered = encoding.lower().replace("_", "-")
+    return not lowered.startswith(_MULTIBYTE_PREFIXES)
+
+
 def expected_data_rows(shape: SourceShape, *, has_header: bool) -> int | None:
     """How many data rows the file should yield, or ``None`` when it cannot be known exactly.
 

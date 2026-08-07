@@ -16,11 +16,11 @@ from pathlib import Path
 
 sys.path.insert(0, r"C:\Users\dasari\Documents\doctool\src")
 
-from importdoctor.application.reporting.report_service import ReportContext  # noqa: E402
-from importdoctor.application.services.fix_service import FixService  # noqa: E402
-from importdoctor.domain.models.export import ExportOptions  # noqa: E402
-from importdoctor.domain.models.issue import Severity  # noqa: E402
-from importdoctor.main import build_services  # noqa: E402
+from importdoctor.application.reporting.report_service import ReportContext
+from importdoctor.application.services.fix_service import FixService
+from importdoctor.domain.models.export import ExportOptions
+from importdoctor.domain.models.issue import Severity
+from importdoctor.main import build_services
 
 REAL = Path(sys.argv[1])
 RECON = Path(sys.argv[2])
@@ -40,8 +40,20 @@ WORKFLOWS: list[tuple[str, Path, str | None]] = [
 ]
 
 CHECKS = [
-    "rows", "cols", "headers", "cells", "encoding", "formulas", "report",
-    "health", "normalize", "duplicates", "template", "session", "recovery", "reimport",
+    "rows",
+    "cols",
+    "headers",
+    "cells",
+    "encoding",
+    "formulas",
+    "report",
+    "health",
+    "normalize",
+    "duplicates",
+    "template",
+    "session",
+    "recovery",
+    "reimport",
 ]
 results: list[tuple[str, str, dict[str, str]]] = []
 failures: list[str] = []
@@ -126,7 +138,9 @@ for domain, path, template_id in WORKFLOWS:
     )
     mark["report"] = "ok" if sev_total == len(report.issues) else f"MISMATCH {sev_total}"
     if sev_total != len(report.issues):
-        failures.append(f"{domain}: report says {sev_total} issues, engine says {len(report.issues)}")
+        failures.append(
+            f"{domain}: report says {sev_total} issues, engine says {len(report.issues)}"
+        )
 
     # --- fixes ---------------------------------------------------------------------------
     # Mirror WorkspaceController.fix_all exactly: group by rule and skip rules with no paired
@@ -168,7 +182,7 @@ for domain, path, template_id in WORKFLOWS:
         mark["session"] = "ok" if ok else "JOURNAL LOST"
         if restored is None:
             failures.append(f"{domain}: session did not restore")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         mark["session"] = f"ERR {type(exc).__name__}"
         failures.append(f"{domain}: session raised {type(exc).__name__}: {exc}")
 
@@ -176,7 +190,7 @@ for domain, path, template_id in WORKFLOWS:
     try:
         status = services.recovery.poll()
         mark["recovery"] = "ok" if status is not None else "FAILED"
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         mark["recovery"] = f"ERR {type(exc).__name__}"
         failures.append(f"{domain}: recovery poll raised {type(exc).__name__}")
 
@@ -196,7 +210,9 @@ for domain, path, template_id in WORKFLOWS:
         failures.append(f"{domain}: rows {len(cells1)} -> {len(cells2)} on round trip")
     else:
         diff = [
-            (r, c) for r in range(len(cells1)) for c in range(len(names1))
+            (r, c)
+            for r in range(len(cells1))
+            for c in range(len(names1))
             if cells1[r][c] != cells2[r][c]
         ]
         # a numeric column re-inferred as float renders 7 as 7.0; compare numerically too

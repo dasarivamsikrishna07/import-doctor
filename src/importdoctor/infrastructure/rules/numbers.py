@@ -154,6 +154,12 @@ class CurrencyCleanupRule(BaseRule):
         number = p.parse_number(text)
         if number is None:
             return
+        if _plain_like(number, text) == text:
+            # The "fix" would write back what is already there. 7.925 matched the grouped-number
+            # pattern -- a dot before three digits reads as a thousands separator -- so a clean
+            # column of decimal fares raised 109 issues no one could act on. An issue whose
+            # repair changes nothing is noise, and noise is what stops people reading the list.
+            return
         yield Issue(
             rule_id=self.rule_id,
             severity=self.metadata.default_severity,
@@ -197,6 +203,12 @@ class NumberCleanupRule(BaseRule):
         number = p.parse_number(text)
         if number is None:
             return
+        if _plain_like(number, text) == text:
+            # The "fix" would write back what is already there. 7.925 matched the grouped-number
+            # pattern -- a dot before three digits reads as a thousands separator -- so a clean
+            # column of decimal fares raised 109 issues no one could act on. An issue whose
+            # repair changes nothing is noise, and noise is what stops people reading the list.
+            return
         yield Issue(
             rule_id=self.rule_id,
             severity=self.metadata.default_severity,
@@ -237,6 +249,12 @@ class ScientificNotationRule(BaseRule):
             return
         number = p.parse_number(text)
         if number is None:
+            return
+        if _plain_like(number, text) == text:
+            # The "fix" would write back what is already there. 7.925 matched the grouped-number
+            # pattern -- a dot before three digits reads as a thousands separator -- so a clean
+            # column of decimal fares raised 109 issues no one could act on. An issue whose
+            # repair changes nothing is noise, and noise is what stops people reading the list.
             return
         yield Issue(
             rule_id=self.rule_id,
