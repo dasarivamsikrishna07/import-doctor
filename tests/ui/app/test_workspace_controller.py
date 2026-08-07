@@ -7,6 +7,7 @@ covered by the synchronous application/infrastructure suites.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from dataclasses import replace as dataclass_replace
 from pathlib import Path
 from tempfile import mkdtemp
 from typing import cast
@@ -1148,3 +1149,55 @@ def test_find_duplicates_without_a_file_is_guarded(qtbot, tmp_path) -> None:
     with qtbot.waitSignal(controller.statusChanged, timeout=2000) as blocker:
         controller.prompt_find_duplicates()
     assert "Open a file" in blocker.args[0]
+
+
+def test_reader_findings_reach_the_user(qtbot, tmp_path, monkeypatch) -> None:
+    """ParseResult.issues had no consumers at all.
+
+    The parser built diagnostics for merged rows and skipped lines, and nothing ever read them,
+    so silent data loss stayed silent through code written to prevent it.
+    """
+    from PySide6.QtWidgets import QMessageBox
+
+    from importdoctor.domain.models.issue import Location, LocationScope
+
+    warned: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox, "warning", lambda parent, title, text, *a, **k: warned.append(text)
+    )
+    controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
+
+    parse_result = _fake_parse_result(3)
+    reader_finding = Issue(
+        "parser.csv.unterminated-quote",
+        Severity.ERROR,
+        "This file ends inside a quoted value.",
+        Location(LocationScope.DATASET),
+    )
+    parse_result = dataclass_replace(parse_result, issues=(reader_finding,))
+    controller._on_parsed(parse_result)
+
+    assert warned, "an ERROR from the reader must be put in front of the user"
+    assert "quoted value" in warned[0]
+    assert reader_finding in controller._parse_issues
+
+
+def test_reader_findings_survive_revalidation(qtbot, tmp_path, monkeypatch) -> None:
+    """A re-run of the rules must not quietly drop what the reader said about the file."""
+    from PySide6.QtWidgets import QMessageBox
+
+    from importdoctor.domain.models.issue import Location, LocationScope
+
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: None)
+    controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
+    reader_finding = Issue(
+        "parser.csv.row-count-mismatch",
+        Severity.ERROR,
+        "Rows are missing.",
+        Location(LocationScope.DATASET),
+    )
+    controller._on_parsed(dataclass_replace(_fake_parse_result(3), issues=(reader_finding,)))
+
+    controller.validate()
+    qtbot.waitUntil(lambda: controller._validation_report is not None, timeout=10000)
+    assert reader_finding in controller._issues

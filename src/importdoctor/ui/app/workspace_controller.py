@@ -40,7 +40,7 @@ from importdoctor.domain.models.dataset import Dataset
 from importdoctor.domain.models.export import ExportOptions, ExportResult
 from importdoctor.domain.models.fix import CellEdit, Changeset
 from importdoctor.domain.models.health import HealthScore
-from importdoctor.domain.models.issue import Issue
+from importdoctor.domain.models.issue import Issue, Severity
 from importdoctor.domain.models.parsing import ParseResult
 from importdoctor.domain.models.schema import HeaderMapping
 from importdoctor.domain.models.session import ParseOptions, Session
@@ -234,6 +234,9 @@ class WorkspaceController(QObject):
         self._dataset: Dataset | None = None
         self._fix_service: FixService | None = None
         self._issues: list[Issue] = []
+        #: What the reader found wrong with the file itself, kept apart from rule findings so a
+        #: re-validation cannot drop them.
+        self._parse_issues: list[Issue] = []
         self._dupe_report: DuplicateReport | None = None
         self._parse_result: ParseResult | None = None
         self._validation_report: ValidationReport | None = None
@@ -329,8 +332,33 @@ class WorkspaceController(QObject):
         self._begin_recovery()  # baseline snapshot so a crash is recoverable
         self._navigate("data")
         self.statusChanged.emit(f"Opened {self._source_name} ({self._dataset.n_rows():,} rows)")
+        # Parse-time findings used to be computed and discarded: nothing read ParseResult.issues,
+        # so a row the reader had to skip was recorded in an Issue nobody ever saw. Anything the
+        # parser noticed about the file's integrity has to reach the user before its contents do.
+        self._parse_issues = list(self._parse_result.issues)
+        if self._parse_issues:
+            self._announce_parse_issues(self._parse_issues)
         if self._auto_validate:
             self.validate()
+
+    def _announce_parse_issues(self, issues: Sequence[Issue]) -> None:
+        """Show what the reader found wrong with the file itself.
+
+        An integrity problem — rows merged by an unterminated quote, a row that could not be
+        lined up — is not a data-quality nuance the user can weigh up later. It says the grid
+        they are looking at may not match their file, so it is put in front of them.
+        """
+        blocking = [issue for issue in issues if issue.severity is Severity.ERROR]
+        if blocking:
+            QMessageBox.warning(
+                self._window,
+                "This file may not have been read correctly",
+                "\n\n".join(issue.message for issue in blocking),
+            )
+        worst = "problem" if blocking else "note"
+        self.statusChanged.emit(
+            f"{self._source_name}: {len(issues)} reader {worst}(s) — see the validation list"
+        )
 
     # --- validate ----------------------------------------------------------------------------
 
@@ -357,7 +385,9 @@ class WorkspaceController(QObject):
     def _on_validated(self, report: object) -> None:
         validation = cast(ValidationReport, report)
         self._validation_report = validation
-        self._issues = list(validation.issues)
+        # Reader findings lead: they describe whether the grid faithfully represents the file,
+        # which has to be settled before anything the rules say about its contents matters.
+        self._issues = [*self._parse_issues, *validation.issues]
         rows = self._dataset.n_rows() if self._dataset is not None else 0
         score = self._health.compute(
             validation.rule_results,

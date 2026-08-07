@@ -1,0 +1,116 @@
+"""Regression tests for reader integrity — the checks that the rows handed back are the file's.
+
+Every case here comes from a defect found by feeding the parser deliberately broken files. The
+headline one: a single stray quotation mark made the reader absorb the following record into the
+previous field and report that nothing was skipped.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from importdoctor.infrastructure.parsers.integrity import (
+    expected_data_rows,
+    scan_source_shape,
+)
+
+
+def _write(tmp_path: Path, name: str, data: bytes) -> str:
+    path = tmp_path / name
+    path.write_bytes(data)
+    return str(path)
+
+
+# --- quote parity -----------------------------------------------------------------------------
+
+
+def test_unterminated_quote_is_detected(tmp_path: Path) -> None:
+    """The defect that blocked the 1.0 release.
+
+    id,name / 1,"Ada Lovelace / 2,Grace  -- the open quote swallows Grace's record entirely.
+    """
+    path = _write(tmp_path, "bad.csv", b'id,name\n1,"Ada Lovelace\n2,Grace\n')
+    assert scan_source_shape(path).ends_inside_quote is True
+
+
+def test_balanced_quotes_are_not_flagged(tmp_path: Path) -> None:
+    path = _write(tmp_path, "ok.csv", b'id,name\n1,"Ada Lovelace"\n2,"Grace Hopper"\n')
+    shape = scan_source_shape(path)
+    assert shape.ends_inside_quote is False
+    assert shape.quote_free is False
+
+
+def test_escaped_quotes_do_not_break_parity(tmp_path: Path) -> None:
+    """ "" is the escape form and always balanced; counting it as two would invert the verdict."""
+    path = _write(tmp_path, "esc.csv", b'id,quote\n1,"she said ""hello"""\n')
+    assert scan_source_shape(path).ends_inside_quote is False
+
+
+def test_quote_inside_unquoted_value_is_the_known_false_positive(tmp_path: Path) -> None:
+    """A lone inch mark reads as an unterminated quote. Documented, and the safer direction.
+
+    Warning about a file that is fine costs a moment; staying silent about a file that lost a
+    record costs the customer's data.
+    """
+    path = _write(tmp_path, "inch.csv", b'id,size\n1,5" pipe\n')
+    assert scan_source_shape(path).ends_inside_quote is True
+
+
+# --- row reconciliation -----------------------------------------------------------------------
+
+
+def test_quote_free_file_gives_an_exact_row_count(tmp_path: Path) -> None:
+    path = _write(tmp_path, "plain.csv", b"id,name\n1,Ada\n2,Grace\n3,Alan\n")
+    shape = scan_source_shape(path)
+    assert shape.quote_free is True
+    assert expected_data_rows(shape, has_header=True) == 3
+
+
+def test_missing_trailing_newline_still_counts_the_last_row(tmp_path: Path) -> None:
+    path = _write(tmp_path, "notrail.csv", b"id,name\n1,Ada\n2,Grace")
+    assert expected_data_rows(scan_source_shape(path), has_header=True) == 2
+
+
+def test_headerless_file_counts_every_line(tmp_path: Path) -> None:
+    path = _write(tmp_path, "nohdr.csv", b"1,Ada\n2,Grace\n")
+    assert expected_data_rows(scan_source_shape(path), has_header=False) == 2
+
+
+def test_quoted_file_refuses_to_guess_a_row_count(tmp_path: Path) -> None:
+    """A newline may legitimately sit inside a quoted value, so an exact count is unknowable.
+
+    Answering anyway would raise false alarms on correctly-parsed files and teach users to
+    ignore the warning that matters.
+    """
+    path = _write(tmp_path, "multi.csv", b'id,note\n1,"line one\nline two"\n')
+    shape = scan_source_shape(path)
+    assert shape.quote_free is False
+    assert expected_data_rows(shape, has_header=True) is None
+
+
+def test_row_count_never_goes_negative(tmp_path: Path) -> None:
+    path = _write(tmp_path, "hdronly.csv", b"id,name\n")
+    assert expected_data_rows(scan_source_shape(path), has_header=True) == 0
+
+
+# --- chunk-boundary correctness ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("padding", [0, 1, 2, 3])
+def test_quote_parity_survives_a_chunk_boundary(tmp_path: Path, padding: int) -> None:
+    """The scan reads in blocks; a doubled quote straddling a boundary must stay balanced."""
+    from importdoctor.infrastructure.parsers import integrity
+
+    body = b"x" * (integrity._SCAN_CHUNK - padding) + b'"" tail\n'
+    path = _write(tmp_path, "boundary.csv", b"id\n" + body)
+    assert scan_source_shape(path).ends_inside_quote is False
+
+
+def test_empty_file_has_no_rows_and_no_open_quote(tmp_path: Path) -> None:
+    path = _write(tmp_path, "empty.csv", b"")
+    shape = scan_source_shape(path)
+    assert shape.physical_lines == 0
+    assert shape.ends_inside_quote is False
+    assert expected_data_rows(shape, has_header=True) == 0

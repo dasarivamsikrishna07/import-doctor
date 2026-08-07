@@ -117,6 +117,17 @@ class StreamingParser(abc.ABC):
     def _read(self, path: str, options: ParseOptions, token: CancellationToken) -> ParsePlan:
         """Open the source and return a :class:`ParsePlan` (columns + lazy batches)."""
 
+    def _verify(
+        self, path: str, options: ParseOptions, rows_emitted: int
+    ) -> tuple[list[Issue], int]:
+        """Check the rows handed back against the source. Returns ``(issues, rows_skipped)``.
+
+        Runs after streaming, because the emitted count is only known then. The default answers
+        "nothing to add, nothing skipped"; formats that can reconcile their own row counts
+        override it. See :mod:`importdoctor.infrastructure.parsers.integrity`.
+        """
+        return [], 0
+
     def parse(
         self,
         path: str,
@@ -129,6 +140,9 @@ class StreamingParser(abc.ABC):
         plan = self._read(path, effective, token)
         sink.begin(plan.columns)
         rows_emitted = self._stream(plan, sink, token, on_progress)
+        # rows_skipped used to be hard-coded to 0: a field the report printed as fact and the
+        # parser never measured. It is now whatever the format can actually establish.
+        verified, rows_skipped = self._verify(path, effective, rows_emitted)
         if on_progress is not None:
             on_progress(100)
         return ParseResult(
@@ -136,13 +150,13 @@ class StreamingParser(abc.ABC):
             effective_options=effective,
             stats=ParseStats(
                 rows_emitted=rows_emitted,
-                rows_skipped=0,
+                rows_skipped=rows_skipped,
                 columns=len(plan.columns),
                 bytes_read=_file_size(path),
                 encoding_used=plan.encoding_used,
                 truncated=False,
             ),
-            issues=plan.issues,
+            issues=[*plan.issues, *verified],
         )
 
     def _stream(

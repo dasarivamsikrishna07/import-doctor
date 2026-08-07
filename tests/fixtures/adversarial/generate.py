@@ -1,4 +1,9 @@
-"""Generate files designed to break the importer, not to exercise it."""
+"""Generate files designed to break the importer, not to exercise it.
+
+The odd characters and over-long literals below are the fixtures themselves -- smart quotes,
+mojibake and a formula-injection payload have to appear verbatim to be worth generating.
+"""
+# ruff: noqa: RUF001, E501
 
 from __future__ import annotations
 
@@ -46,16 +51,21 @@ w("utf16le.csv", "id,name\n1,Ada\n2,Grace\n".encode("utf-16-le"))
 w("utf16_bom.csv", "id,name\n1,Ada\n2,Grace\n".encode("utf-16"))
 w("latin1.csv", "id,name\n1,Renée\n2,Müller\n3,Ångström\n".encode("latin-1"))
 w("cp1252_smart_quotes.csv", "id,note\n1,“smart quotes”\n2,it’s\n".encode("cp1252"))
-w("mojibake.csv", "id,name\n1,RenÃ©e\n2,MÃ¼ller\n".encode("utf-8"))
+w("mojibake.csv", "id,name\n1,RenÃ©e\n2,MÃ¼ller\n".encode())
 w("null_bytes.csv", b"id,name\n1,Ada\x00Lovelace\n")
 
 # --- content attacks --------------------------------------------------------------------
 w(
     "formula_injection.csv",
-    b'id,payload\n1,=cmd|\' /C calc\'!A0\n2,+1 (555) 123-4567\n3,-150.00\n4,@SUM(A1:A9)\n5,\ttabbed\n',
+    b"id,payload\n1,=cmd|' /C calc'!A0\n2,+1 (555) 123-4567\n3,-150.00\n4,@SUM(A1:A9)\n5,\ttabbed\n",
 )
 w("huge_cell.csv", b"id,blob\n1," + b"x" * 2_000_000 + b"\n")
-w("many_columns.csv", (",".join(f"c{i}" for i in range(2000)) + "\n" + ",".join("v" for _ in range(2000)) + "\n").encode())
+w(
+    "many_columns.csv",
+    (
+        ",".join(f"c{i}" for i in range(2000)) + "\n" + ",".join("v" for _ in range(2000)) + "\n"
+    ).encode(),
+)
 w("very_long_header.csv", ("a" * 100_000 + ",b\n1,2\n").encode())
 
 # --- wrong format, right extension ------------------------------------------------------

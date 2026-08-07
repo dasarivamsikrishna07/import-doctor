@@ -20,6 +20,7 @@ from pathlib import Path
 import pandas as pd
 import pyarrow as pa
 import pyarrow.csv as pacsv
+from pandas.errors import EmptyDataError as PandasEmptyDataError
 from pandas.errors import ParserError as PandasParserError
 
 from importdoctor.constants import SNIFF_BUDGET_BYTES
@@ -38,6 +39,7 @@ from importdoctor.infrastructure.parsers.base import (
     dedupe_names,
     empty_input_issue,
 )
+from importdoctor.infrastructure.parsers.integrity import expected_data_rows, scan_source_shape
 
 _PREVIEW_ROWS = 10
 _SNIFF_ROWS = 20
@@ -55,6 +57,80 @@ def _fallback_issue() -> Issue:
         message="This file needed a more forgiving reader; its columns were read as text.",
         location=Location(LocationScope.DATASET),
     )
+
+
+def _unterminated_quote_issue() -> Issue:
+    """The file ends with a quoted field still open.
+
+    Severity ERROR: by RFC 4180 the reader is right to swallow the following lines into one
+    value, which means records are missing from the grid without anything else looking wrong.
+    """
+    return Issue(
+        rule_id="parser.csv.unterminated-quote",
+        severity=Severity.ERROR,
+        message=(
+            "This file ends inside a quoted value, so a quotation mark is probably missing. "
+            "Everything after it was read as one value and rows may have been merged — check "
+            "the row count against your file before using this data."
+        ),
+        location=Location(LocationScope.DATASET),
+    )
+
+
+def _ragged_widening_issue(declared: int, actual: int) -> Issue:
+    """Rows carried more fields than the header names, so extra columns were invented."""
+    return Issue(
+        rule_id="parser.csv.ragged-rows",
+        severity=Severity.WARNING,
+        message=(
+            f"The header names {declared} column(s) but some rows carry up to {actual}. The "
+            f"extra values were kept in columns named column_{declared + 1} onwards rather than "
+            f"discarded; check whether a separator appears inside an unquoted value."
+        ),
+        location=Location(LocationScope.DATASET),
+    )
+
+
+def _delimiter_mismatch_issue(delimiter: str, header_width: int, body_width: int) -> Issue:
+    """The chosen delimiter frames the body but not the header row (or the reverse)."""
+    return Issue(
+        rule_id="parser.csv.delimiter-mismatch",
+        severity=Severity.ERROR,
+        message=(
+            f"The header row and the data rows do not use the same separator. Reading with "
+            f"{delimiter!r} splits the header into {header_width} column(s) but the data into "
+            f"{body_width}. Column names are unreliable — reopen with the correct separator "
+            f"using File → Reopen with import options."
+        ),
+        location=Location(LocationScope.DATASET),
+    )
+
+
+def _row_count_issue(expected: int, emitted: int) -> Issue:
+    """The file held more records than were read out of it."""
+    lost = expected - emitted
+    return Issue(
+        rule_id="parser.csv.row-count-mismatch",
+        severity=Severity.ERROR,
+        message=(
+            f"This file appears to hold {expected:,} rows but {emitted:,} were read — "
+            f"{lost:,} row(s) are missing. Do not use this data until the cause is found."
+        ),
+        location=Location(LocationScope.DATASET),
+    )
+
+
+def _has_no_content(path: str) -> bool:
+    """Whether the file holds nothing a reader could turn into rows.
+
+    An empty file and a file of blank lines are the same thing to a user, and neither should
+    reach a reader that will raise on them.
+    """
+    if Path(path).stat().st_size == 0:
+        return True
+    with Path(path).open("rb") as handle:
+        head = handle.read(SNIFF_BUDGET_BYTES)
+    return head.strip(b"\r\n \t\x00") == b"" and len(head) < SNIFF_BUDGET_BYTES
 
 
 def _chunk_len(chunk: ChunkData) -> int:
@@ -116,13 +192,24 @@ class CsvParser(StreamingParser):
 
     def _read(self, path: str, options: ParseOptions, token: CancellationToken) -> ParsePlan:
         encoding = options.encoding or "utf-8"
-        if Path(path).stat().st_size == 0:
+        # A size check alone missed a file of nothing but blank lines: non-zero bytes, no
+        # parseable content, and pandas raised EmptyDataError straight past the service boundary.
+        # "Has no content" is the question worth asking, not "has no bytes".
+        if _has_no_content(path):
             return ParsePlan(
                 columns=[],
                 batches=iter(()),
                 encoding_used=encoding,
                 total_rows=0,
                 issues=[empty_input_issue(self.format_id)],
+            )
+        with Path(path).open("rb") as handle:
+            head = handle.read(SNIFF_BUDGET_BYTES)
+        if not detection.looks_like_text(head):
+            raise ParseError(
+                "This file is not text, so it cannot be read as CSV. "
+                "Check that the right file was chosen.",
+                detail=f"{path}: binary content in the first {len(head):,} bytes",
             )
         issues: list[Issue] = []
         try:
@@ -134,6 +221,12 @@ class CsvParser(StreamingParser):
                 raise
             names = dedupe_names(self._header_names(path, options, encoding))
             issues.append(_fallback_issue())
+            declared = self._declared_width(path, options, encoding)
+            if declared and len(names) > declared:
+                # The widest row won, so columns exist that the header never named and every
+                # other row is padded to reach them. Defensible — dropping the extra values
+                # would be worse — but the user has to be told their file is not rectangular.
+                issues.append(_ragged_widening_issue(declared, len(names)))
             return ParsePlan(
                 columns=column_specs(names),
                 batches=self._pandas_batches(path, options, encoding, names, 0, issues),
@@ -147,6 +240,71 @@ class CsvParser(StreamingParser):
             encoding_used=encoding,
             issues=issues,
         )
+
+    def _verify(
+        self, path: str, options: ParseOptions, rows_emitted: int
+    ) -> tuple[list[Issue], int]:
+        """Reconcile the rows handed back against the bytes on disk.
+
+        Two independent checks. An odd number of unescaped quotes means the file ends with a
+        field still open, which merges every following line into one value — correct per the
+        format, catastrophic for the user. And when a file contains no quotes at all, its
+        newline count *is* its record count, so any shortfall is real row loss rather than a
+        multi-line value being counted twice.
+        """
+        if Path(path).stat().st_size == 0:
+            return [], 0
+        shape = scan_source_shape(path, options.quote_char or '"')
+        issues: list[Issue] = []
+        if shape.ends_inside_quote:
+            issues.append(_unterminated_quote_issue())
+        mismatch = self._delimiter_disagreement(path, options)
+        if mismatch is not None:
+            issues.append(mismatch)
+        expected = expected_data_rows(shape, has_header=options.has_header is not False)
+        skipped = 0
+        if expected is not None and expected > rows_emitted:
+            skipped = expected - rows_emitted
+            issues.append(_row_count_issue(expected, rows_emitted))
+        return issues, skipped
+
+    def _declared_width(self, path: str, options: ParseOptions, encoding: str) -> int:
+        """How many columns the header row names (0 when there is no header)."""
+        if options.has_header is False:
+            return 0
+        with Path(path).open("rb") as handle:
+            sample = handle.read(SNIFF_BUDGET_BYTES)
+        text = sample.decode(encoding, errors="replace")
+        rows = detection.parse_rows(text, options.delimiter or ",", limit=1)
+        return len(rows[0]) if rows else 0
+
+    def _delimiter_disagreement(self, path: str, options: ParseOptions) -> Issue | None:
+        """Whether the header row and the data rows disagree about the separator.
+
+        A file whose header is comma-separated and whose body is semicolon-separated parses
+        without complaint: the winning delimiter frames the body, and the entire header collapses
+        into one column *named* ``id,name,email``. The values survive, the schema is nonsense,
+        and nothing said so.
+        """
+        if options.has_header is False:
+            return None
+        delimiter = options.delimiter or ","
+        with Path(path).open("rb") as handle:
+            sample = handle.read(SNIFF_BUDGET_BYTES)
+        text = sample.decode(options.encoding or "utf-8", errors="replace")
+        rows = detection.parse_rows(text, delimiter, limit=_SNIFF_ROWS)
+        if len(rows) < 2:
+            return None
+        header_width = len(rows[0])
+        body_widths = [len(row) for row in rows[1:] if row]
+        if not body_widths:
+            return None
+        modal_body = max(set(body_widths), key=body_widths.count)
+        # One column against several is a separator disagreement, not ragged data: a header that
+        # genuinely has one column would leave the body with one too.
+        if header_width == 1 and modal_body > 1:
+            return _delimiter_mismatch_issue(delimiter, header_width, modal_body)
+        return None
 
     def _header_names(self, path: str, options: ParseOptions, encoding: str) -> list[str]:
         """Column names for a file pyarrow would not open, taken from the widest sample row.
@@ -318,7 +476,14 @@ class CsvParser(StreamingParser):
         }
         if callable(on_bad_lines):
             kwargs["engine"] = "python"  # required for a callable bad-line handler
-        for frame in pd.read_csv(path, **kwargs):
+        try:
+            frames = pd.read_csv(path, **kwargs)
+        except PandasEmptyDataError:
+            # Nothing left to read once the header and any already-emitted rows are skipped.
+            # That is an empty result, not a failure, and must not escape as a pandas type
+            # (rule 14: no raw third-party exceptions past the service boundary).
+            return
+        for frame in frames:
             yield {
                 # A short row is padded with NaN; that is an empty cell, not the text "nan".
                 name: [
