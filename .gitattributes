@@ -1,0 +1,14 @@
+# Shell scripts must keep LF endings whatever the checkout platform. A .sh with CRLF fails on
+# Linux and macOS with "bad interpreter: /usr/bin/env bash^M", and core.autocrlf=true on a
+# Windows clone would silently introduce exactly that.
+*.sh text eol=lf
+
+# PowerShell is Windows-side; CRLF is its native convention.
+*.ps1 text eol=crlf
+
+# The Inno Setup compiler reads this on Windows only.
+*.iss text eol=crlf
+
+# Binary assets git must not "fix".
+*.ico binary
+*.png binary
