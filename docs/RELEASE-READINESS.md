@@ -139,9 +139,36 @@ These are recorded for a product decision rather than fixed, because each change
 | Windows installer | **Built** ✅ — `dist/ImportDoctor-0.9.0-Setup.exe`, 69.9MB, via Inno Setup 6.7.3 |
 | Install → run → uninstall | **Verified** ✅ — silent install (exit 0, 264.8MB), all four Start Menu shortcuts resolve, installed app launches, uninstall removes the directory and shortcuts cleanly |
 | Code signing | **No certificate** — the one genuine remaining blocker. Unsigned binaries trigger SmartScreen |
-| macOS / Linux builds | Scripts exist, **never executed** — neither platform is available here |
+| macOS / Linux builds | **Still never executed** — no Mac, and WSL on this box is broken (`0x80072747`). Both scripts were reviewed against the repository and five faults fixed (§5a); each would have stopped the first run |
 | Legal texts | Drafted; **need solicitor review**. EULA §10 governing law is deliberately blank |
 | Memory profile | ~90MB of validation memory remains unattributed |
+
+## 5a. The macOS and Linux scripts — reviewed, not run
+
+Neither could be executed here: there is no Mac, and WSL on this machine fails with
+`Wsl/Service/0x80072747` (repairing it needs `wsl --shutdown`, which would kill the
+`docker-desktop` distro). They were instead read against what the repository actually contains,
+which is how the two Windows faults were eventually found. Five problems, each fatal on first run:
+
+| Script | Fault |
+|---|---|
+| macOS | Packaged `dist/ImportDoctor.app`, but the spec ended at `COLLECT` and never emitted a `.app` — `codesign` and `hdiutil` both had nothing to act on. Spec now has `BUNDLE()` under `sys.platform == "darwin"` |
+| Linux | Assembled an AppDir with **no `AppRun`**; `appimagetool` refuses one without an executable `AppRun` at its root |
+| Linux | Copied its icon from `resources/icons/app.png`, a path that does not exist, with the failure swallowed by `\|\| true` — the AppImage would have shipped iconless with a `.desktop` pointing at nothing |
+| Both | Neither was executable (mode `100644`), so `./packaging/build_linux.sh` fails with Permission denied after a clone |
+| Both | No `.gitattributes` while `core.autocrlf` is on — a Windows clone rewrites them to CRLF, and a CRLF shell script dies with `bad interpreter: /usr/bin/env bash^M` |
+
+Both also failed *silently*: the Linux script printed "appimagetool not found" and exited 0 — the
+same green-build-no-artifact pattern the Windows script had. Both now exit non-zero on a missing
+tool and verify the artifact exists rather than trusting the packager's exit code.
+
+Verified as far as Windows allows: both pass `bash -n`, the new macOS platform guard fires
+correctly, the AppDir assembly was dry-run against the real bundle and produces every file
+`appimagetool` inspects (executable `AppRun`, `.desktop`, matching icon, `usr/bin` payload), and
+the Windows build still completes end to end with the modified spec.
+
+**Expect the first real run on each platform to find more.** That is what happened on Windows, and
+these scripts have had less exposure. Both now carry a note at the top saying they have never run.
 
 ## 6. Quality gates
 
