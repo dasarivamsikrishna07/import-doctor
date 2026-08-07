@@ -8,8 +8,10 @@
 
 # ruff: noqa
 # type: ignore
+import sys
 from pathlib import Path
 
+import importdoctor
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 block_cipher = None
@@ -90,3 +92,26 @@ coll = COLLECT(
     upx_exclude=[],
     name="ImportDoctor",
 )
+
+# macOS needs a .app bundle: build_macos.sh codesigns and hdiutil-packages dist/ImportDoctor.app,
+# and without this there is no such path, so that script could never have produced a .dmg. BUNDLE
+# is a no-op off darwin, but guard it anyway so the intent is legible.
+if sys.platform == "darwin":
+    # No icon= here on purpose: macOS wants .icns and the repository ships .ico/.png only.
+    # Passing the wrong format risks failing a build nobody here can test, so the bundle takes
+    # the default icon until an .icns is generated (see tools/make_icon.py).
+    app = BUNDLE(
+        coll,
+        name="ImportDoctor.app",
+        bundle_identifier="com.importdoctor.app",
+        version=importdoctor.__version__,
+        info_plist={
+            # Qt draws its own UI at the display's real resolution; without this macOS scales a
+            # 1x rendering up and every label looks soft on a Retina screen.
+            "NSHighResolutionCapable": True,
+            "LSApplicationCategoryType": "public.app-category.productivity",
+            # The app is offline-first and reads only files the user picks, so it declares no
+            # network, camera, microphone or location usage.
+            "LSMinimumSystemVersion": "11.0",
+        },
+    )
