@@ -45,6 +45,7 @@ class MainWindow(QMainWindow):
     normalizeHeadersRequested = Signal()  # Tools -> Normalize headers
     showShortcutsRequested = Signal()  # Help -> Keyboard shortcuts (opens the command palette)
     preferencesRequested = Signal()  # Edit -> Preferences (theme, font scale, logging)
+    licenseRequested = Signal()  # Help -> Licence (show entitlement, activate a key)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -277,6 +278,11 @@ class MainWindow(QMainWindow):
         shortcuts_action.setShortcut("Ctrl+/")
         shortcuts_action.triggered.connect(self.showShortcutsRequested)
         help_menu.addAction(shortcuts_action)
+        help_menu.addSeparator()
+        license_action = QAction("&Licence…", self)
+        license_action.setStatusTip("See your edition and activate a licence key")
+        license_action.triggered.connect(self.licenseRequested)
+        help_menu.addAction(license_action)
         help_menu.addSeparator()
         about_action = QAction(f"&About {APP_NAME}", self)
         about_action.triggered.connect(self.show_about)

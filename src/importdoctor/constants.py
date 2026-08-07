@@ -13,6 +13,14 @@ APP_ID: Final = "importdoctor"
 APP_NAME: Final = "Import Doctor"
 ORG_NAME: Final = "Import Doctor"
 
+#: The single place the support address is defined. The About dialog, the licence-activation
+#: dialog, the end-user manual and the installer all read it from here, so moving to a dedicated
+#: domain address later is a one-line change rather than a search across files and documents.
+SUPPORT_EMAIL: Final = "dasarivamsikrishna07@gmail.com"
+
+#: Vendor identity used in the About dialog and the licence documents.
+VENDOR_NAME: Final = "Vamsi Krishna Dasari"
+
 # Entry-point groups used to discover third-party plugins (LOCKED). Built-in capabilities
 # self-register; plugins register through these groups.
 ENTRY_POINT_RULES: Final = "importdoctor.rules"

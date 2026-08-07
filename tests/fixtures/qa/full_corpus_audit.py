@@ -17,11 +17,11 @@ from pathlib import Path
 
 sys.path.insert(0, r"C:\Users\dasari\Documents\doctool\src")
 
-from importdoctor.application.services.fix_service import FixService  # noqa: E402
-from importdoctor.domain.errors import ImportDoctorError  # noqa: E402
-from importdoctor.domain.models.export import ExportOptions  # noqa: E402
-from importdoctor.domain.models.issue import Severity  # noqa: E402
-from importdoctor.main import build_services  # noqa: E402
+from importdoctor.application.services.fix_service import FixService
+from importdoctor.domain.errors import ImportDoctorError
+from importdoctor.domain.models.export import ExportOptions
+from importdoctor.domain.models.issue import Severity
+from importdoctor.main import build_services
 
 DIRS = [Path(p) for p in sys.argv[1:-1]]
 DEEP_LIMIT_MB = float(sys.argv[-1])
@@ -31,8 +31,15 @@ services = build_services(data_dir=work / "d", log_dir=work / "l")
 blockers: list[str] = []
 notes: list[str] = []
 stats = {
-    "files": 0, "opened": 0, "refused": 0, "crashed": 0,
-    "rows": 0, "cells": 0, "deep": 0, "issues": 0, "fixed": 0,
+    "files": 0,
+    "opened": 0,
+    "refused": 0,
+    "crashed": 0,
+    "rows": 0,
+    "cells": 0,
+    "deep": 0,
+    "issues": 0,
+    "fixed": 0,
 }
 
 
@@ -48,7 +55,9 @@ def numeric_equal(a: str, b: str) -> bool:
         return False
 
 
-files = sorted(p for d in DIRS for p in d.iterdir() if p.suffix.lower() in {".csv", ".tsv", ".xlsx", ".xls"})
+files = sorted(
+    p for d in DIRS for p in d.iterdir() if p.suffix.lower() in {".csv", ".tsv", ".xlsx", ".xls"}
+)
 started_all = time.perf_counter()
 
 for path in files:
@@ -60,7 +69,7 @@ for path in files:
         stats["refused"] += 1
         notes.append(f"{path.name}: refused (typed)")
         continue
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         stats["crashed"] += 1
         blockers.append(f"{path.name}: RAW CRASH {type(exc).__name__}: {str(exc)[:80]}")
         continue
@@ -87,7 +96,7 @@ for path in files:
     try:
         services.export.export(ds, str(out0), ExportOptions(format_id="csv", overwrite=True))
         back0 = services.imports.open(str(out0))
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         blockers.append(f"{path.name}: export/reimport raised {type(exc).__name__}")
         continue
     n1, c1 = snap(back0.dataset)
@@ -97,7 +106,9 @@ for path in files:
         blockers.append(f"{path.name}: ROWS {len(cells0)} -> {len(c1)} with no changes applied")
     else:
         bad = [
-            (r, c) for r in range(len(cells0)) for c in range(len(names0))
+            (r, c)
+            for r in range(len(cells0))
+            for c in range(len(names0))
             if cells0[r][c] != c1[r][c] and not numeric_equal(cells0[r][c], c1[r][c])
         ]
         if bad:
@@ -160,7 +171,7 @@ for path in files:
         if restored is None or len(restored.fix_journal) != len(fixes.cell_edit_journal()):
             blockers.append(f"{path.name}: session lost its fix journal")
         services.recovery.poll()
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         blockers.append(f"{path.name}: session/recovery raised {type(exc).__name__}: {exc}")
 
     # --- export the repaired data and re-import -------------------------------------------
@@ -173,7 +184,9 @@ for path in files:
         blockers.append(f"{path.name}: repaired export changed shape")
     else:
         bad = [
-            (r, c) for r in range(len(cells2)) for c in range(len(names2))
+            (r, c)
+            for r in range(len(cells2))
+            for c in range(len(names2))
             if cells2[r][c] != c3[r][c] and not numeric_equal(cells2[r][c], c3[r][c])
         ]
         if bad:

@@ -38,6 +38,7 @@ from importdoctor.constants import APP_NAME
 from importdoctor.domain.ports import RuleRegistry
 from importdoctor.infrastructure.dataset.arrow_dataset import ArrowDatasetFactory
 from importdoctor.infrastructure.duplicates.exact_detector import ExactDuplicateDetector
+from importdoctor.infrastructure.licensing.validator import load_license_file
 from importdoctor.infrastructure.logging.file_logger import RotatingFileLogger, build_file_logger
 from importdoctor.infrastructure.persistence.app_lock import AppLock
 from importdoctor.infrastructure.persistence.config_store import FileConfigStore
@@ -112,7 +113,14 @@ def build_services(*, data_dir: str | Path, log_dir: str | Path) -> Services:
         AppLock(data / "app.lock"), NdjsonJournal(data / "journal.ndjson"), store, sessions
     )
 
-    licenses = LicenseService()  # Free until a signed license (public key is a release secret)
+    # Free unless a signed licence sits beside the settings. Verification is local arithmetic on
+    # bytes the customer already has -- no server, no activation call, so the offline guarantee
+    # survives being a paid product. A bad or absent licence resolves to Free rather than
+    # blocking anyone from opening their own data.
+    check = load_license_file(data / "license.lic")
+    licenses = LicenseService(check.license)
+    if check.reason:
+        logger.warning("license.rejected", reason=check.reason)
 
     logger.info("app.services_built", plugins=len(active), plugin_errors=len(invalid))
     return Services(
@@ -214,6 +222,25 @@ def _show_preferences(window: object, settings: Settings, themes: ThemeManager) 
         themes.apply_from_settings()
 
 
+def _show_license(window: object, services: Services, path: Path) -> None:
+    """Open the licence dialog and install anything the user successfully activates."""
+    from PySide6.QtWidgets import QWidget
+
+    from importdoctor.ui.dialogs.license_dialog import LicenseDialog
+
+    parent = window if isinstance(window, QWidget) else None
+    from importdoctor.infrastructure.licensing.validator import verify_key_text
+
+    def verify(text: str) -> tuple[object, bool, str]:
+        check = verify_key_text(text)
+        return check.license, check.accepted, check.reason
+
+    dialog = LicenseDialog(services.licenses.license, path, verify, parent)  # type: ignore[arg-type]
+    dialog.exec()
+    if dialog.activated_license is not None:
+        services.licenses.set_license(dialog.activated_license)
+
+
 def run(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - launches the GUI
     """Build the app, wire the UI to the engine, and run the Qt event loop.
 
@@ -275,6 +302,9 @@ def run(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - launche
     window.openSessionRequested.connect(controller.prompt_open_session)
     window.preferencesRequested.connect(
         lambda: _show_preferences(window, services.settings, app.theme_manager)
+    )
+    window.licenseRequested.connect(
+        lambda: _show_license(window, services, default_data_dir() / "license.lic")
     )
     controller.undoRedoChanged.connect(window.set_undo_redo_enabled)
     controller.sessionSaved.connect(

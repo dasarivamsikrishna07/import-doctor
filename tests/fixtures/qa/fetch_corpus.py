@@ -1,3 +1,4 @@
+# ruff: noqa: S310  - the repository list is a fixed literal of https endpoints
 """Fetch 100+ real public datasets by enumerating public dataset repositories."""
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ REPOS = [
 
 def get(url: str, timeout: int = 60) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "qa-eval"})
-    with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
+    with urllib.request.urlopen(request, timeout=timeout) as response:
         return response.read()
 
 
@@ -28,7 +29,7 @@ for repo, subdir, domain in REPOS:
     api = f"https://api.github.com/repos/{repo}/contents/{subdir}".rstrip("/")
     try:
         listing = json.loads(get(api))
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         print(f"  listing failed for {repo}: {exc}")
         continue
     for entry in listing:
@@ -53,7 +54,7 @@ for name, url, _domain in wanted:
     try:
         target.write_bytes(get(url))
         ok += 1
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         print(f"  FAIL {name}: {type(exc).__name__}")
 
 total_bytes = sum(p.stat().st_size for p in OUT.iterdir() if p.is_file())

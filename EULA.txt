@@ -114,14 +114,25 @@ by this Agreement. If you do not agree, do not install or use the Software.
    the Software. If any provision is held unenforceable, the remainder stays in
    effect. The Owner's failure to enforce a provision is not a waiver of it.
 
-   Governing law and jurisdiction: to be completed by the Owner before
-   distribution (see the note below).
+   Governing law: this Agreement is governed by and construed in accordance
+   with the laws of India.
 
-11. CONTACT
+   Jurisdiction: the courts at [CITY], India have exclusive jurisdiction over
+   any dispute arising out of or in connection with this Agreement, and you
+   and the Owner submit to that jurisdiction.
+
+   [CITY] must be replaced with the city of the Owner's registered place of
+   business before distribution. A solicitor should confirm the choice, since
+   an exclusive-jurisdiction clause is not always enforceable against a
+   consumer or a customer outside India.
+
+11. CONTACT AND SUPPORT
 
    Vamsi Krishna Dasari
-   dasarivamsikrishna449@gmail.com
-   dasarivamsikrishna07@gmail.com
+   Support: dasarivamsikrishna07@gmail.com
+
+   Support is provided by email on a best-effort basis unless a separate
+   written support agreement is in place.
 
 --------------------------------------------------------------------------------
 NOTE FOR THE OWNER — REMOVE BEFORE PUBLICATION
@@ -131,7 +142,10 @@ point that reflects your stated intent, not legal advice.
 
 Before you distribute this commercially, a qualified solicitor should:
 
-  * complete section 10 with a governing law and jurisdiction;
+  * confirm section 10. Governing law is now stated as India at the Owner's
+    direction; the [CITY] placeholder for exclusive jurisdiction must be
+    completed with the Owner's registered place of business, and the clause
+    checked against the markets the Software will actually be sold into;
   * confirm sections 5 and 6 are enforceable where you intend to sell — consumer
     protection law in the UK, EU, Australia and elsewhere limits how far a
     warranty disclaimer and liability cap can go against a consumer;

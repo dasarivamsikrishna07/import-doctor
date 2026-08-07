@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from importdoctor.constants import APP_NAME
+from importdoctor.constants import APP_NAME, SUPPORT_EMAIL
 from importdoctor.ui.assets import LegalDocument, read_legal_document
 
 _TAGLINE = "Import, check, and repair spreadsheets before they reach your systems."
@@ -75,6 +75,13 @@ class AboutDialog(QDialog):
         privacy.setWordWrap(True)
         privacy.setAccessibleName("Privacy statement")
         layout.addWidget(privacy)
+
+        # Support address comes from constants so moving to a dedicated domain later is one edit.
+        support = QLabel(f"Support: {SUPPORT_EMAIL}", self)
+        support.setObjectName("AboutSupport")
+        support.setAccessibleName("Support contact")
+        support.setTextInteractionFlags(support.textInteractionFlags().TextSelectableByMouse)
+        layout.addWidget(support)
 
         copyright_label = QLabel(_COPYRIGHT, self)
         copyright_label.setObjectName("AboutCopyright")
