@@ -22,11 +22,18 @@ from pathlib import Path
 _SCAN_CHUNK = 1 << 20
 
 
+#: Bytes that make a line blank. A line of only these carries no record, however many of them
+#: a spreadsheet program left at the end of the file.
+_BLANK = b"\r \t"
+
+
 @dataclass(frozen=True, slots=True)
 class SourceShape:
     """What a byte-level scan can say about a delimited file without parsing it."""
 
-    #: Newline count. An upper bound on the record count: quoted values may contain newlines.
+    #: Lines carrying something other than whitespace. Blank lines are excluded because no
+    #: reader turns them into records: counting them made a file with trailing newlines report
+    #: rows as missing, which is the kind of false alarm that teaches users to ignore the real one.
     physical_lines: int
     #: True when the file ends with an open quoted field, i.e. an odd number of unescaped quotes.
     ends_inside_quote: bool
@@ -43,17 +50,19 @@ def scan_source_shape(path: str, quote_char: str = '"') -> SourceShape:
     """
     quote = quote_char.encode("utf-8", errors="replace")[:1] or b'"'
     doubled = quote * 2
-    newlines = 0
+    lines = 0
     quotes = 0
     trailing_quote = False  # a quote split across a chunk boundary
-    last_byte = b""
+    remainder = b""  # a line split across a chunk boundary
     with Path(path).open("rb") as handle:
         while True:
             block = handle.read(_SCAN_CHUNK)
             if not block:
                 break
-            last_byte = block[-1:]
-            newlines += block.count(b"\n")
+            # Count only lines with content. split() is a C-level operation, so this stays
+            # cheap; the carried remainder keeps a line straddling a boundary counted once.
+            *complete, remainder = (remainder + block).split(b"\n")
+            lines += sum(1 for line in complete if line.strip(_BLANK))
             # Stitch a doubled quote that straddles the boundary back together before collapsing.
             if trailing_quote:
                 block = quote + block
@@ -61,10 +70,10 @@ def scan_source_shape(path: str, quote_char: str = '"') -> SourceShape:
             quotes += collapsed.count(quote)
             trailing_quote = collapsed.endswith(quote) and block.endswith(quote)
     # A file not ending in a newline still holds a final record.
-    if last_byte and last_byte != b"\n":
-        newlines += 1
+    if remainder.strip(_BLANK):
+        lines += 1
     return SourceShape(
-        physical_lines=newlines,
+        physical_lines=lines,
         ends_inside_quote=quotes % 2 == 1,
         quote_free=quotes == 0,
     )

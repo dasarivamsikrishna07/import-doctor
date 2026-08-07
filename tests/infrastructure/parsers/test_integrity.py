@@ -114,3 +114,38 @@ def test_empty_file_has_no_rows_and_no_open_quote(tmp_path: Path) -> None:
     assert shape.physical_lines == 0
     assert shape.ends_inside_quote is False
     assert expected_data_rows(shape, has_header=True) == 0
+
+
+# --- blank lines are not records ----------------------------------------------------------------
+
+
+def test_trailing_blank_lines_are_not_counted_as_rows(tmp_path: Path) -> None:
+    """A file ending in blank lines reported rows as missing. Spreadsheets leave these behind."""
+    path = _write(tmp_path, "trail.csv", b"id,name\n1,Ada\n\n\n\n")
+    assert expected_data_rows(scan_source_shape(path), has_header=True) == 1
+
+
+def test_a_blank_line_between_records_is_not_a_row(tmp_path: Path) -> None:
+    path = _write(tmp_path, "gap.csv", b"id,name\n1,Ada\n\n2,Grace\n")
+    assert expected_data_rows(scan_source_shape(path), has_header=True) == 2
+
+
+def test_whitespace_only_lines_are_not_rows(tmp_path: Path) -> None:
+    path = _write(tmp_path, "ws.csv", b"id,name\n1,Ada\n   \n\t\n2,Grace\n")
+    assert expected_data_rows(scan_source_shape(path), has_header=True) == 2
+
+
+def test_crlf_line_endings_count_correctly(tmp_path: Path) -> None:
+    """The carriage return must not make every line look non-blank."""
+    path = _write(tmp_path, "crlf.csv", b"id,name\r\n1,Ada\r\n2,Grace\r\n\r\n")
+    assert expected_data_rows(scan_source_shape(path), has_header=True) == 2
+
+
+def test_line_counting_survives_a_chunk_boundary(tmp_path: Path) -> None:
+    """A record split across two read blocks must be counted once, not twice or never."""
+    from importdoctor.infrastructure.parsers import integrity
+
+    filler = b"".join(b"%d,padding\n" % i for i in range(200_000))
+    assert len(filler) > integrity._SCAN_CHUNK * 2
+    path = _write(tmp_path, "big.csv", b"id,name\n" + filler)
+    assert expected_data_rows(scan_source_shape(path), has_header=True) == 200_000
