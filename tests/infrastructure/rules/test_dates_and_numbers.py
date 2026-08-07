@@ -412,3 +412,43 @@ def test_currency_cleanup_keeps_the_decimal_places_too() -> None:
     issues = _run(CurrencyCleanupRule(), "salary", "$92,500.00")
     assert issues[0].suggested_fix is not None
     assert issues[0].suggested_fix.preview_value == "92500.00"
+
+
+# --- currency codes must be currencies ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "reference",
+    [
+        "GDS0012345",  # UK government spend transaction number
+        "DFE0098765",
+        "MOJ0054321",
+        "NHS0001",
+        "ORD1234",
+        "ABC123",
+        "GBP0012345",  # a real code, but a leading zero means an identifier not an amount
+    ],
+)
+def test_reference_numbers_are_not_treated_as_money(reference: str) -> None:
+    """A spend file offered to rewrite transaction number GDS0012345 as 12345.
+
+    Any three capitals followed by a digit counted as a currency code, so "Fix all" would have
+    destroyed the prefix and the leading zeros of the column identifying every row.
+    """
+    assert _run(CurrencyCleanupRule(), "transaction_number", reference) == []
+
+
+@pytest.mark.parametrize(
+    ("amount", "expected"),
+    [
+        ("USD 100", "100"),
+        ("EUR 50", "50"),
+        ("GBP1000", "1000"),
+        ("JPY 3200000", "3200000"),
+    ],
+)
+def test_iso_currency_codes_are_still_recognised(amount: str, expected: str) -> None:
+    issues = _run(CurrencyCleanupRule(), "amount", amount)
+    assert issues != []
+    assert issues[0].suggested_fix is not None
+    assert issues[0].suggested_fix.preview_value == expected

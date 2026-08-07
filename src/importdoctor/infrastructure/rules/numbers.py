@@ -38,7 +38,39 @@ _CURRENCY_SYMBOLS = "$€£¥₹₽"
 _GROUPED = re.compile(r"^[+-]?\d{1,3}([,. ]\d{3})+([.,]\d+)?$")
 #: Compiled once: these run per cell, so a module-level re call would pay a cache
 #: lookup on every value in the file.
-_CURRENCY_CODE = re.compile(r"^[A-Z]{3}\s*[\d(]")
+#: ISO 4217 alphabetic codes. Matching *any* three capitals followed by a digit read reference
+#: numbers as money: a government spend file offered to rewrite transaction number GDS0012345 as
+#: 12345, destroying the prefix and the leading zeros of the column that identifies each row.
+#: NHS0001, ORD1234 and ABC123 matched too.
+_ISO_4217: frozenset[str] = frozenset(
+    """
+    AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP
+    BYN BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP
+    GEL GHS GIP GMD GNF GTQ GYD HKD HNL HRK HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS
+    KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR
+    MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF
+    SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD
+    TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWL
+    """.split()
+)
+#: A three-letter code, optional space, then the amount. The code must be a real currency and
+#: the amount must not look like an identifier (see ``_is_currency_coded``).
+_CURRENCY_CODE = re.compile(r"^([A-Z]{3})\s*([\d(].*)$")
+
+
+def _is_currency_coded(text: str) -> bool:
+    """Whether ``text`` is an amount written with an ISO 4217 code, e.g. ``EUR 50``.
+
+    A leading zero in the amount means an identifier rather than money -- nobody writes fifty
+    euros as ``EUR 0050`` -- so those are left alone even when the prefix is a genuine code.
+    """
+    match = _CURRENCY_CODE.match(text)
+    if match is None or match.group(1) not in _ISO_4217:
+        return False
+    amount = match.group(2).lstrip("(")
+    return not (len(amount) > 1 and amount[0] == "0" and amount[1].isdigit())
+
+
 _SCIENTIFIC_WHOLE = re.compile(r"[+-]?\d+(\.\d+)?[eE][+-]?\d+")
 _TRUE_TOKENS = ("y", "yes", "true", "t", "1")
 _FALSE_TOKENS = ("n", "no", "false", "f", "0")
@@ -116,7 +148,7 @@ class CurrencyCleanupRule(BaseRule):
         if text is None:
             return
         has_symbol = any(symbol in text for symbol in _CURRENCY_SYMBOLS)
-        has_code = bool(_CURRENCY_CODE.match(text))
+        has_code = _is_currency_coded(text)
         if not (has_symbol or has_code):
             return
         number = p.parse_number(text)

@@ -20,6 +20,11 @@ _RISKY_PREFIXES = frozenset({"=", "+", "-", "@", "\t", "\r"})
 #: nothing trailing -- so only values a spreadsheet reads as a number qualify for the exemption.
 _PLAIN_NUMBER = re.compile(r"[+-]?\d+(?:\.\d+)?")
 
+#: A sign followed only by digits, spaces, brackets, dots and dashes: the shape of an
+#: international telephone number. Nothing here can name a function, reference a cell or open a
+#: DDE channel, so no formula can execute however a spreadsheet parses it (see §11).
+_INERT_AFTER_SIGN = re.compile(r"[+-][\d ()./\-]*")
+
 
 class AtomicWriter:
     """Context manager yielding a binary handle to a temp file, atomically renamed on success.
@@ -85,11 +90,15 @@ def sanitize_formula(text: str, mode: FormulaSafety) -> tuple[str, bool]:
     """Neutralize a formula-injection-risky cell. Returns ``(text, was_sanitized)``."""
     if mode is FormulaSafety.NONE or not text or text[0] not in _RISKY_PREFIXES:
         return text, False
-    if _PLAIN_NUMBER.fullmatch(text):
-        # A number is read as a number, never run as a formula, so quoting it protects nobody
-        # and wrecks the value: an accounting export came back with '-150.00 (see §11). Values
-        # that merely start like a number -- "+1 (555) 123-4567", "-1+1" -- are not numbers and
-        # stay risky.
+    if _PLAIN_NUMBER.fullmatch(text) or _INERT_AFTER_SIGN.fullmatch(text):
+        # Neither can execute anything. A number is read as a number; a signed run of digits,
+        # spaces and brackets has no function name, no cell reference and no DDE pipe, so there
+        # is no formula for a spreadsheet to run. Quoting them protected nobody and corrupted
+        # the data: an accounting export came back with '-150.00, and every international phone
+        # number in a CRM export came back as '+44 20 7946 0958 (see §11).
+        #
+        # Anything carrying a letter, "!" or "|" is still neutralised, which is every published
+        # injection payload: =cmd|' /C calc'!A0, +cmd|..., @SUM(...)*cmd|...
         return text, False
     if mode is FormulaSafety.PREFIX_TAB:
         return "\t" + text, True

@@ -1,4 +1,9 @@
-"""Round two: attack the fixes themselves, and check nothing that worked has broken."""
+"""Round two: attack the fixes themselves, and check nothing that worked has broken.
+
+The en dash below is the fixture: a cp1252 file has to contain a cp1252-specific character
+for the encoding check to mean anything.
+"""
+# ruff: noqa: RUF001
 
 from __future__ import annotations
 
@@ -9,9 +14,9 @@ from pathlib import Path
 
 sys.path.insert(0, r"C:\Users\dasari\Documents\doctool\src")
 
-from importdoctor.domain.errors import ImportDoctorError  # noqa: E402
-from importdoctor.domain.models.issue import Severity  # noqa: E402
-from importdoctor.main import build_services  # noqa: E402
+from importdoctor.domain.errors import ImportDoctorError
+from importdoctor.domain.models.issue import Severity
+from importdoctor.main import build_services
 
 OUT = Path(tempfile.mkdtemp(prefix="round2_"))
 services = build_services(data_dir=OUT / "d", log_dir=OUT / "l")
@@ -27,7 +32,11 @@ CASES: list[tuple[str, bytes, str]] = [
     # --- attacks on the new row reconciliation ---
     ("crlf_line_endings.csv", b"id,name\r\n1,Ada\r\n2,Grace\r\n", "2 rows, no mismatch"),
     ("blank_lines_between.csv", b"id,name\n1,Ada\n\n2,Grace\n", "blank line must not read as loss"),
-    ("trailing_blank_lines.csv", b"id,name\n1,Ada\n\n\n\n", "trailing blanks must not read as loss"),
+    (
+        "trailing_blank_lines.csv",
+        b"id,name\n1,Ada\n\n\n\n",
+        "trailing blanks must not read as loss",
+    ),
     ("no_trailing_newline.csv", b"id,name\n1,Ada\n2,Grace", "2 rows counted"),
     # --- attacks on the new text gate ---
     ("utf8_emoji.csv", "id,name\n1,Ada 🎉\n".encode(), "emoji is text"),
@@ -73,7 +82,7 @@ for name, data, expectation in CASES:
         print(f"{name:32}{'refused':10}{'-':>5} {'-':>5}  {type(exc).__name__:38} | {expectation}")
         if "quiet" in expectation or "text" in expectation:
             problems.append(f"{name}: wrongly refused ({exc})")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         print(f"{name:32}{'!!CRASH':10}{'-':>5} {'-':>5}  {type(exc).__name__}: {exc}")
         problems.append(f"{name}: RAW CRASH {type(exc).__name__}: {exc}")
     _ = time.perf_counter() - started

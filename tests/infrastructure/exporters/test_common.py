@@ -103,15 +103,56 @@ def test_plain_numbers_are_never_quoted(value: str) -> None:
 @pytest.mark.parametrize(
     "value",
     [
-        "+1 (555) 123-4567",  # starts like a number, is not one; Excel would try to evaluate it
-        "-1+1",
+        "-1+1",  # arithmetic: a spreadsheet really would evaluate this
         "=cmd|' /C calc'!A0",
         "@SUM(A1:A9)",
-        "-1,000.00",  # thousands separators are not accepted by the exemption
-        "-",
+        "-1,000.00",  # thousands separators are not accepted by the numeric exemption
     ],
 )
 def test_values_that_only_look_numeric_are_still_neutralized(value: str) -> None:
     text, sanitized = sanitize_formula(value, FormulaSafety.PREFIX_QUOTE)
     assert text == "'" + value
+    assert sanitized is True
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "+44 20 7946 0958",  # UK
+        "+1 (555) 123-4567",  # US with brackets
+        "+971 4 123 4567",  # UAE
+        "+81 3 1234 5678",  # Japan
+        "-1234",
+        "+44-20-7946-0958",
+    ],
+)
+def test_phone_numbers_are_not_quoted(value: str) -> None:
+    """A CRM export round-tripped through the product returned every phone with an apostrophe.
+
+    A sign followed only by digits, spaces and brackets names no function, references no cell and
+    opens no DDE channel, so there is no formula for a spreadsheet to run.
+    """
+    text, sanitized = sanitize_formula(value, FormulaSafety.PREFIX_QUOTE)
+    assert text == value
+    assert sanitized is False
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "=cmd|' /C calc'!A0",
+        "+cmd|' /C calc'!A0",
+        "-2+3+cmd|' /C calc'!A0",
+        "@SUM(1+9)*cmd|' /C calc'!A0",
+        '=HYPERLINK("http://evil","click")',
+        "+SUM(A1:A9)",
+        "-A1",
+        "=1+1",
+        "@A1",
+    ],
+)
+def test_every_known_injection_payload_is_still_neutralized(payload: str) -> None:
+    """The exemptions must not open a hole. Each of these needs a letter, a '!' or a '|'."""
+    text, sanitized = sanitize_formula(payload, FormulaSafety.PREFIX_QUOTE)
+    assert text == "'" + payload
     assert sanitized is True
