@@ -68,8 +68,7 @@ plainly rather than buried here.
 ## Contact
 
 Vamsi Krishna Dasari
-dasarivamsikrishna449@gmail.com
-dasarivamsikrishna07@gmail.com
+Support: dasarivamsikrishna07@gmail.com
 
 ---
 

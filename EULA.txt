@@ -131,8 +131,9 @@ by this Agreement. If you do not agree, do not install or use the Software.
    Vamsi Krishna Dasari
    Support: dasarivamsikrishna07@gmail.com
 
-   Support is provided by email on a best-effort basis unless a separate
-   written support agreement is in place.
+   Support is provided by email on a best-effort basis, typically within one
+   to two business days, unless a separate written support agreement is in
+   place.
 
 --------------------------------------------------------------------------------
 NOTE FOR THE OWNER — REMOVE BEFORE PUBLICATION

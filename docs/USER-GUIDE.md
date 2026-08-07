@@ -2,7 +2,8 @@
 
 **For everyone who prepares spreadsheets for a business system.** No technical background needed.
 
-Support: **dasarivamsikrishna07@gmail.com**
+**Support:** dasarivamsikrishna07@gmail.com
+**Response time:** best effort, typically within 1–2 business days.
 
 ---
 
@@ -231,4 +232,6 @@ Stated plainly so you are not caught out:
 
 ---
 
-*Import Doctor · Copyright © 2026 Vamsi Krishna Dasari · Support: dasarivamsikrishna07@gmail.com*
+*Import Doctor · Copyright © 2026 Vamsi Krishna Dasari*
+
+*Support: dasarivamsikrishna07@gmail.com · best effort, typically within 1–2 business days.*

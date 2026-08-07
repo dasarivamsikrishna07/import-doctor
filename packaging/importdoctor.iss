@@ -11,7 +11,9 @@
 #endif
 
 #define AppName        "Import Doctor"
-#define AppPublisher   "Import Doctor"
+#define AppPublisher   "Vamsi Krishna Dasari"
+; Shown by Windows in Apps & Features so a user can find support without opening the app.
+#define AppSupportEmail "dasarivamsikrishna07@gmail.com"
 #define AppExeName     "ImportDoctor.exe"
 
 [Setup]
@@ -20,6 +22,8 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher={#AppPublisher}
+AppSupportURL=mailto:{#AppSupportEmail}
+AppContact={#AppSupportEmail}
 VersionInfoVersion={#AppVersion}
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}

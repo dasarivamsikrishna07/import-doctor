@@ -34,7 +34,7 @@ from importdoctor.application.services.schema_service import SchemaService
 from importdoctor.application.services.session_service import SessionService
 from importdoctor.application.services.template_service import TemplateService
 from importdoctor.application.services.validation_service import ValidationService
-from importdoctor.constants import APP_NAME
+from importdoctor.constants import APP_NAME, SUPPORT_EMAIL
 from importdoctor.domain.ports import RuleRegistry
 from importdoctor.infrastructure.dataset.arrow_dataset import ArrowDatasetFactory
 from importdoctor.infrastructure.duplicates.exact_detector import ExactDuplicateDetector
@@ -222,6 +222,19 @@ def _show_preferences(window: object, settings: Settings, themes: ThemeManager) 
         themes.apply_from_settings()
 
 
+def _show_error(window: object, message: str) -> None:
+    """Put a failed operation in front of the user, naming where to get help."""
+    from PySide6.QtWidgets import QMessageBox, QWidget
+
+    parent = window if isinstance(window, QWidget) else None
+    QMessageBox.warning(
+        parent,
+        "That did not work",
+        f"{message}\n\nIf this keeps happening, contact {SUPPORT_EMAIL} and quote the "
+        "version shown in Help → About.",
+    )
+
+
 def _show_license(window: object, services: Services, path: Path) -> None:
     """Open the licence dialog and install anything the user successfully activates."""
     from PySide6.QtWidgets import QWidget
@@ -311,6 +324,9 @@ def run(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - launche
         lambda _p: window.dashboard.set_recent(list(services.sessions.recent()))
     )
     controller.statusChanged.connect(window.statusBar().showMessage)
+    # errorRaised had no listener at all: a failed import produced a status-bar line that
+    # scrolled away and nothing else. Put it in front of the user, with somewhere to take it.
+    controller.errorRaised.connect(lambda message: _show_error(window, message))
 
     recovery_status = services.recovery.poll()
     if recovery_status.recoverable:

@@ -352,3 +352,18 @@ Built on excellent open-source projects:
 [ruff](https://docs.astral.sh/ruff/) ·
 [mypy](https://mypy-lang.org/) ·
 [Import Linter](https://import-linter.readthedocs.io/)
+
+---
+
+## Support
+
+**dasarivamsikrishna07@gmail.com**
+
+Response time: best effort, typically within 1-2 business days.
+
+When reporting a problem, include what you were doing, what you expected, what happened
+instead, and the log file from `%LOCALAPPDATA%\ImportDoctor\logs`.
+The log records what the program did, not what your data contains. Please do not send
+your data file unless asked.
+
+See [docs/USER-GUIDE.md](docs/USER-GUIDE.md) for the full user guide.

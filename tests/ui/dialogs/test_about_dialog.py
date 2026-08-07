@@ -9,7 +9,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel
 
-from importdoctor.constants import APP_NAME
+from importdoctor.constants import APP_NAME, SUPPORT_EMAIL
 from importdoctor.ui.dialogs.about_dialog import AboutDialog
 
 
@@ -86,4 +86,6 @@ def test_a_missing_legal_document_explains_itself_instead_of_crashing(monkeypatc
     text = assets.read_legal_document(LegalDocument.EULA)
 
     assert "was not found in this installation" in text
-    assert "dasarivamsikrishna449@gmail.com" in text
+    # Read from the constant, not a literal: the address moves to a company domain one day and
+    # this assertion must follow it rather than pinning the old one.
+    assert SUPPORT_EMAIL in text

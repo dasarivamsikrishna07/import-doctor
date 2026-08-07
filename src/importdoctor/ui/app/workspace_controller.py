@@ -36,6 +36,7 @@ from importdoctor.application.services.rule_config_service import RuleConfigServ
 from importdoctor.application.services.session_service import SessionService
 from importdoctor.application.services.template_service import PreparationResult, TemplateService
 from importdoctor.application.services.validation_service import ValidationService
+from importdoctor.constants import SUPPORT_EMAIL
 from importdoctor.domain.models.dataset import Dataset
 from importdoctor.domain.models.export import ExportOptions, ExportResult
 from importdoctor.domain.models.fix import CellEdit, Changeset
@@ -1001,7 +1002,8 @@ class WorkspaceController(QObject):
         answer = QMessageBox.question(
             self._window,
             "Restore unsaved work?",
-            f"Import Doctor closed unexpectedly with unsaved work on:\n\n{name}\n\nRestore it?",
+            f"Import Doctor closed unexpectedly with unsaved work on:\n\n{name}\n\n"
+            f"Restore it?\n\nIf this keeps happening, contact {SUPPORT_EMAIL}.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.Yes,
         )
@@ -1132,5 +1134,11 @@ class WorkspaceController(QObject):
         self.export_report(path)
 
     def _on_failed(self, error: object) -> None:
+        """Report a failed operation.
+
+        Emits rather than showing a dialog: whether a failure warrants interrupting the user is
+        a shell decision, wired in the composition root. Keeping the modal out of here also
+        keeps the controller testable without a display.
+        """
         self.errorRaised.emit(str(error))
         self.statusChanged.emit(f"Failed: {error}")

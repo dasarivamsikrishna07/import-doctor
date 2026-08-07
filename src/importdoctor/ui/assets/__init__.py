@@ -15,6 +15,8 @@ from pathlib import Path
 
 from PySide6.QtGui import QIcon
 
+from importdoctor.constants import SUPPORT_EMAIL
+
 _ASSET_DIR = Path(__file__).resolve().parent
 
 #: The application mark. Multi-size .ico so Windows picks the right one per context.
@@ -79,7 +81,7 @@ def read_legal_document(document: LegalDocument) -> str:
             f"{document.value} was not found in this installation.\n\n"
             "This is a packaging fault. The document is part of the product and should have "
             "shipped alongside the application.\n\n"
-            "Please contact dasarivamsikrishna449@gmail.com and quote the version shown in "
+            f"Please contact {SUPPORT_EMAIL} and quote the version shown in "
             "the About dialog."
         )
     return path.read_text(encoding="utf-8", errors="replace")
