@@ -39,13 +39,27 @@ class IssueFilterProxy(QSortFilterProxyModel):
 
     def set_severities(self, severities: set[Severity]) -> None:
         """Restrict to these severities (empty set shows none)."""
+        self._begin_filter_change()
         self._allowed = {s.value for s in severities}
-        self.invalidateFilter()
+        self._end_filter_change()
 
     def set_search(self, text: str) -> None:
         """Case-insensitive substring filter over rule id + message."""
+        self._begin_filter_change()
         self._search = text.strip().lower()
-        self.invalidateFilter()
+        self._end_filter_change()
+
+    # Qt 6.10 deprecated invalidateFilter() for a begin/end pair that brackets the state change.
+    # PySide6 is not pinned, so older Qt, which has only invalidateFilter(), keeps working.
+    def _begin_filter_change(self) -> None:
+        if hasattr(self, "beginFilterChange"):
+            self.beginFilterChange()
+
+    def _end_filter_change(self) -> None:
+        if hasattr(self, "endFilterChange"):
+            self.endFilterChange(QSortFilterProxyModel.Direction.Rows)
+        else:
+            self.invalidateFilter()
 
     def filterAcceptsRow(self, source_row: int, source_parent: _Index) -> bool:
         model = self.sourceModel()
