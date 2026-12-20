@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pytestqt.qtbot import QtBot
+
 from importdoctor.application.tasks.cancellation import CooperativeCancellationToken
 from importdoctor.domain.errors import ValidationError
 from importdoctor.ui.workers.task_manager import TaskManager
@@ -34,21 +36,21 @@ class _CancelWorker(Worker):
         return "not cancelled"
 
 
-def test_worker_success_emits_finished(qtbot) -> None:
+def test_worker_success_emits_finished(qtbot: QtBot) -> None:
     worker = _ResultWorker(42)
     with qtbot.waitSignal(worker.finished, timeout=2000) as blocker:
         worker.run()
     assert blocker.args == [42]
 
 
-def test_worker_failure_emits_failed(qtbot) -> None:
+def test_worker_failure_emits_failed(qtbot: QtBot) -> None:
     worker = _BoomWorker()
     with qtbot.waitSignal(worker.failed, timeout=2000) as blocker:
         worker.run()
     assert isinstance(blocker.args[0], ValidationError)
 
 
-def test_task_manager_runs_worker_to_finished(qtbot) -> None:
+def test_task_manager_runs_worker_to_finished(qtbot: QtBot) -> None:
     manager = TaskManager()
     results: list[object] = []
     with qtbot.waitSignal(manager.taskFinished, timeout=3000):
@@ -61,7 +63,7 @@ def test_task_manager_runs_worker_to_finished(qtbot) -> None:
     assert manager.active() == []  # torn down after completion
 
 
-def test_task_manager_reports_failure(qtbot) -> None:
+def test_task_manager_reports_failure(qtbot: QtBot) -> None:
     manager = TaskManager()
     errors: list[object] = []
     with qtbot.waitSignal(manager.taskFailed, timeout=3000):
@@ -70,7 +72,7 @@ def test_task_manager_reports_failure(qtbot) -> None:
     assert manager.active() == []
 
 
-def test_task_manager_cancellation(qtbot) -> None:
+def test_task_manager_cancellation(qtbot: QtBot) -> None:
     manager = TaskManager()
     errors: list[object] = []
     handle = manager.submit(_CancelWorker(), kind="validate", on_failed=errors.append)
@@ -83,7 +85,7 @@ def test_task_manager_cancellation(qtbot) -> None:
     assert handle.cancelled is True
 
 
-def test_callable_worker_receives_token(qtbot) -> None:
+def test_callable_worker_receives_token(qtbot: QtBot) -> None:
     seen: dict[str, object] = {}
 
     def work(*, cancel: object) -> str:
@@ -97,14 +99,14 @@ def test_callable_worker_receives_token(qtbot) -> None:
     assert isinstance(seen["token"], CooperativeCancellationToken)
 
 
-def test_callable_worker_without_token_passing(qtbot) -> None:
+def test_callable_worker_without_token_passing(qtbot: QtBot) -> None:
     worker = CallableWorker(lambda: "plain", pass_token=False)
     with qtbot.waitSignal(worker.finished, timeout=2000) as blocker:
         worker.run()
     assert blocker.args == ["plain"]
 
 
-def test_progress_and_batch_signals_forwarded(qtbot) -> None:
+def test_progress_and_batch_signals_forwarded(qtbot: QtBot) -> None:
     manager = TaskManager()
     progress: list[int] = []
     batches: list[list[object]] = []
@@ -127,7 +129,7 @@ def test_progress_and_batch_signals_forwarded(qtbot) -> None:
     assert batches == [[1, 2, 3]]
 
 
-def test_shutdown_cancels_and_clears(qtbot) -> None:
+def test_shutdown_cancels_and_clears(qtbot: QtBot) -> None:
     manager = TaskManager()
     manager.submit(_ResultWorker(1), kind="parse")
     qtbot.wait(50)

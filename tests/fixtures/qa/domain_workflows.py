@@ -18,8 +18,9 @@ sys.path.insert(0, r"C:\Users\dasari\Documents\doctool\src")
 
 from importdoctor.application.reporting.report_service import ReportContext
 from importdoctor.application.services.fix_service import FixService
+from importdoctor.domain.models.dataset import Dataset
 from importdoctor.domain.models.export import ExportOptions
-from importdoctor.domain.models.issue import Severity
+from importdoctor.domain.models.issue import Issue, Severity
 from importdoctor.main import build_services
 
 REAL = Path(sys.argv[1])
@@ -59,7 +60,7 @@ results: list[tuple[str, str, dict[str, str]]] = []
 failures: list[str] = []
 
 
-def snap(ds):
+def snap(ds: Dataset) -> tuple[list[str], list[list[str]]]:
     names = [c.name for c in ds.columns]
     return names, [[str(ds.get(r, n)) for n in names] for r in range(ds.n_rows())]
 
@@ -87,7 +88,9 @@ for domain, path, template_id in WORKFLOWS:
     )
     health = services.health.from_report(report, ds.n_rows(), 1.0)
     errors = sum(1 for i in report.issues if i.severity is Severity.ERROR)
-    mark["health"] = f"{health.overall:.0f}/{health.band.value}" if health.overall else "n/a"
+    mark["health"] = (
+        f"{health.overall:.0f}/{health.band.value}" if health.overall and health.band else "n/a"
+    )
     # a band of Good must be impossible while an error stands
     if errors and health.band and health.band.value == "Good":
         failures.append(f"{domain}: Good band with {errors} unresolved error(s)")
@@ -103,11 +106,11 @@ for domain, path, template_id in WORKFLOWS:
     # --- template preparation ------------------------------------------------------------
     if template_id:
         tmpl = services.templates.get(template_id)
-        prep = services.templates.prepare(ds, tmpl) if tmpl else None
-        if prep is None:
+        if tmpl is None:
             failures.append(f"{domain}: template {template_id} not found")
             mark["template"] = "MISSING"
         else:
+            prep = services.templates.prepare(ds, tmpl)
             mark["template"] = f"{len(prep.mapping.pairs)}/{len(tmpl.schema.columns)}"
     else:
         mark["template"] = "n/a"
@@ -147,7 +150,7 @@ for domain, path, template_id in WORKFLOWS:
     # fixer, which is the guard the real UI applies.
     fixes = FixService(ds, services.registry)
     applied = 0
-    by_rule: dict[str, list] = {}
+    by_rule: dict[str, list[Issue]] = {}
     for issue in report.issues:
         by_rule.setdefault(issue.rule_id, []).append(issue)
     for rule_id, issues in by_rule.items():

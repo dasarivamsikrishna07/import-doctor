@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from importdoctor.application.engine.rule_engine import RuleEngine
 from importdoctor.domain.models.issue import Issue, Severity
-from importdoctor.domain.rules.base import CellUnit, RowUnit, RuleContext
+from importdoctor.domain.rules.base import AnyRule, CellUnit, RowUnit, Rule, RuleContext
+from importdoctor.domain.types import CellValue
 from importdoctor.infrastructure.rules.completeness import (
     ConditionalRequiredRule,
     NullVsEmptyRule,
@@ -30,23 +33,25 @@ NBSP = chr(0x00A0)
 ZWSP = chr(0x200B)
 
 
-def _cell(rule: object, column: str, value: object, **params: object) -> list[Issue]:
+def _cell(rule: Rule, column: str, value: CellValue, **params: object) -> list[Issue]:
     ctx = RuleContext(dataset=FakeDataset([column], [[value]]), params=params)
-    if not rule.applies_to(ctx):  # type: ignore[attr-defined]
+    if not rule.applies_to(ctx):
         return []
-    return list(rule.evaluate(CellUnit(0, column, value), ctx))  # type: ignore[attr-defined]
+    return list(rule.evaluate(CellUnit(0, column, value), ctx))
 
 
-def _row(rule: object, values: dict[str, object], **params: object) -> list[Issue]:
+def _row(rule: Rule, values: dict[str, CellValue], **params: object) -> list[Issue]:
     ctx = RuleContext(dataset=FakeDataset(list(values), [list(values.values())]), params=params)
-    if not rule.applies_to(ctx):  # type: ignore[attr-defined]
+    if not rule.applies_to(ctx):
         return []
-    return list(rule.evaluate(RowUnit(0, values), ctx))  # type: ignore[attr-defined]
+    return list(rule.evaluate(RowUnit(0, values), ctx))
 
 
-def _column(rule: object, names: list[str], rows: list[list[object]], **params: object):
+def _column(
+    rule: AnyRule, names: list[str], rows: Sequence[Sequence[CellValue]], **params: object
+) -> list[Issue]:
     dataset = FakeDataset(names, rows)
-    return list(RuleEngine().run(dataset, (rule,), NeverCancel(), {rule.rule_id: params}).issues)  # type: ignore[attr-defined]
+    return list(RuleEngine().run(dataset, (rule,), NeverCancel(), {rule.rule_id: params}).issues)
 
 
 # --- completeness ------------------------------------------------------------------------

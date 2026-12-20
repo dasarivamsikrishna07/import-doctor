@@ -27,7 +27,7 @@ from importdoctor.domain.normalize.normalizers import (
         ("a b@x.com", None),  # internal whitespace -> abstain
     ],
 )
-def test_email(value, expected) -> None:
+def test_email(value: str, expected: str | None) -> None:
     assert normalize_email(value) == expected
 
 
@@ -42,7 +42,7 @@ def test_email(value, expected) -> None:
         ("1234567890123456", None),  # too long
     ],
 )
-def test_phone(value, expected) -> None:
+def test_phone(value: str, expected: str | None) -> None:
     assert normalize_phone(value) == expected
 
 
@@ -61,7 +61,7 @@ def test_phone(value, expected) -> None:
         ("not a date", None),
     ],
 )
-def test_date(value, expected) -> None:
+def test_date(value: str, expected: str | None) -> None:
     assert normalize_date(value) == expected
 
 
@@ -77,7 +77,7 @@ def test_date(value, expected) -> None:
         ("abc", None),
     ],
 )
-def test_number(value, expected) -> None:
+def test_number(value: str, expected: str | None) -> None:
     assert normalize_number(value) == expected
 
 
@@ -90,7 +90,7 @@ def test_number(value, expected) -> None:
         ("$ abc", None),
     ],
 )
-def test_currency(value, expected) -> None:
+def test_currency(value: str, expected: str | None) -> None:
     assert normalize_currency(value) == expected
 
 
@@ -118,7 +118,7 @@ def test_empty_and_edge_abstention() -> None:
         ("123", None),  # no letters
     ],
 )
-def test_text_case(value, expected) -> None:
+def test_text_case(value: str, expected: str | None) -> None:
     assert normalize_text_case(value) == expected
 
 
@@ -131,7 +131,7 @@ def test_text_case(value, expected) -> None:
         ("   ", None),
     ],
 )
-def test_header(value, expected) -> None:
+def test_header(value: str, expected: str | None) -> None:
     assert normalize_header(value) == expected
 
 

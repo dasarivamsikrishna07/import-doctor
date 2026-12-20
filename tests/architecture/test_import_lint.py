@@ -85,6 +85,7 @@ def test_domain_import_is_pure() -> None:
 
 @pytest.mark.skipif(LINT_IMPORTS is None, reason="import-linter not installed")
 def test_importlinter_contracts() -> None:
+    assert LINT_IMPORTS is not None  # guaranteed by the skipif; narrows the type for mypy
     # S603: the path is resolved from this interpreter's own script directory, not user input.
     result = subprocess.run(  # noqa: S603
         [LINT_IMPORTS],

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -137,12 +138,10 @@ def test_list_recent_tolerates_non_list_json(tmp_path: Path) -> None:
 
 
 def test_save_failure_removes_temp_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    import importdoctor.infrastructure.persistence.session_store as mod
-
     def boom(_src: object, _dst: object) -> None:
         raise OSError("disk full")
 
-    monkeypatch.setattr(mod.os, "replace", boom)
+    monkeypatch.setattr(os, "replace", boom)
     store = FileSessionStore(tmp_path)
     with pytest.raises(OSError, match="disk full"):
         store.save(_session(), str(tmp_path / "work.iddoc"))

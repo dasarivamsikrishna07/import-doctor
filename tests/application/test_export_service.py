@@ -9,9 +9,11 @@ import pytest
 
 from importdoctor.application.services.export_service import ExportService
 from importdoctor.domain.errors import UnsupportedFormatError, ValidationError
-from importdoctor.domain.models.export import ExportOptions
+from importdoctor.domain.models.dataset import Dataset
+from importdoctor.domain.models.export import ExportOptions, ExportResult
 from importdoctor.domain.models.fix import CellEdit, Changeset, FixType
 from importdoctor.domain.models.issue import CellRef
+from importdoctor.domain.ports import CancellationToken, ProgressFn
 from importdoctor.infrastructure.exporters.changelog_exporter import ChangeLogExporter
 from importdoctor.infrastructure.registry import InMemoryRuleRegistry, build_default_registry
 from tests.fakes.fake_dataset import FakeDataset
@@ -41,13 +43,20 @@ class _RejectingExporter:
     def supports(self, options: ExportOptions) -> bool:
         return False
 
-    def export(self, dataset, path, options, token, on_progress=None):  # pragma: no cover
+    def export(  # pragma: no cover
+        self,
+        dataset: Dataset,
+        path: str,
+        options: ExportOptions,
+        token: CancellationToken,
+        on_progress: ProgressFn | None = None,
+    ) -> ExportResult:
         raise AssertionError("should not be called")
 
 
 def test_unsupported_options_raises(tmp_path: Path) -> None:
     registry = InMemoryRuleRegistry()
-    registry.register_exporter(_RejectingExporter())  # type: ignore[arg-type]
+    registry.register_exporter(_RejectingExporter())
     service = ExportService(registry)
     ds = FakeDataset(["a"], [["x"]])
     with pytest.raises(ValidationError):

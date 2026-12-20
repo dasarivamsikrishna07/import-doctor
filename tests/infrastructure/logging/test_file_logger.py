@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import tempfile
+from collections.abc import Iterator
 from logging.handlers import HTTPHandler, RotatingFileHandler, SocketHandler
 from pathlib import Path
 
@@ -16,7 +18,7 @@ from importdoctor.infrastructure.logging.file_logger import (
 
 
 @pytest.fixture(autouse=True)
-def _reset_root_logger():
+def _reset_root_logger() -> Iterator[None]:
     yield
     root = logging.getLogger("importdoctor")
     for handler in list(root.handlers):
@@ -137,8 +139,6 @@ def test_formatter_without_context_has_no_json_tail() -> None:
 def test_build_falls_back_when_log_dir_not_writable(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import importdoctor.infrastructure.logging.file_logger as mod
-
     calls = {"n": 0}
     real_mkdir = Path.mkdir
 
@@ -151,7 +151,7 @@ def test_build_falls_back_when_log_dir_not_writable(
 
     monkeypatch.setattr(Path, "mkdir", flaky_mkdir)
     fallback = tmp_path / "faketmp"
-    monkeypatch.setattr(mod.tempfile, "gettempdir", lambda: str(fallback))
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(fallback))
     logger = build_file_logger(tmp_path / "logs", "INFO")
     logger.info("hi")
     logger.close()

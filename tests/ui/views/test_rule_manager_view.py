@@ -2,8 +2,17 @@
 
 from __future__ import annotations
 
+from PySide6.QtWidgets import QTreeWidget, QTreeWidgetItem
+from pytestqt.qtbot import QtBot
+
 from importdoctor.application.services.rule_config_service import RuleParamView, RuleView
 from importdoctor.ui.views.rule_manager_view import RuleManagerView
+
+
+def _top_level(tree: QTreeWidget, index: int) -> QTreeWidgetItem:
+    item = tree.topLevelItem(index)
+    assert item is not None
+    return item
 
 
 def _views() -> tuple[RuleView, ...]:
@@ -47,7 +56,7 @@ def _views() -> tuple[RuleView, ...]:
     )
 
 
-def test_populate_lists_all_rules(qtbot) -> None:
+def test_populate_lists_all_rules(qtbot: QtBot) -> None:
     view = RuleManagerView()
     qtbot.addWidget(view)
     view.set_rules(_views())
@@ -55,7 +64,7 @@ def test_populate_lists_all_rules(qtbot) -> None:
     assert view.enabled_ids() == {"whitespace.trim", "completeness.required_missing"}
 
 
-def test_toggle_updates_enabled_ids(qtbot) -> None:
+def test_toggle_updates_enabled_ids(qtbot: QtBot) -> None:
     view = RuleManagerView()
     qtbot.addWidget(view)
     view.set_rules(_views())
@@ -65,12 +74,12 @@ def test_toggle_updates_enabled_ids(qtbot) -> None:
     assert "whitespace.trim" in view.enabled_ids()
 
 
-def test_collection_param_editor_updates_working_copy(qtbot) -> None:
+def test_collection_param_editor_updates_working_copy(qtbot: QtBot) -> None:
     view = RuleManagerView()
     qtbot.addWidget(view)
     view.set_rules(_views())
     # select the required-field rule so its editor is built
-    view._tree.setCurrentItem(view._tree.topLevelItem(1))
+    view._tree.setCurrentItem(_top_level(view._tree, 1))
     # find the line edit built for the collection param and type into it
     from PySide6.QtWidgets import QLineEdit
 
@@ -80,7 +89,7 @@ def test_collection_param_editor_updates_working_copy(qtbot) -> None:
     assert view.params()["completeness.required_missing"]["required_columns"] == ("email", "name")
 
 
-def test_buttons_emit_signals(qtbot) -> None:
+def test_buttons_emit_signals(qtbot: QtBot) -> None:
     view = RuleManagerView()
     qtbot.addWidget(view)
     view.set_rules(_views())
@@ -94,16 +103,16 @@ def test_buttons_emit_signals(qtbot) -> None:
             button.click()
 
 
-def test_search_filters_rows(qtbot) -> None:
+def test_search_filters_rows(qtbot: QtBot) -> None:
     view = RuleManagerView()
     qtbot.addWidget(view)
     view.set_rules(_views())
     view._search.setText("required")
-    hidden = [view._tree.topLevelItem(i).isHidden() for i in range(view._tree.topLevelItemCount())]
+    hidden = [_top_level(view._tree, i).isHidden() for i in range(view._tree.topLevelItemCount())]
     assert hidden == [True, False]  # only the "Required Value" row remains visible
 
 
-def test_set_busy_toggles_progress(qtbot) -> None:
+def test_set_busy_toggles_progress(qtbot: QtBot) -> None:
     view = RuleManagerView()
     qtbot.addWidget(view)
     view.set_busy(True)

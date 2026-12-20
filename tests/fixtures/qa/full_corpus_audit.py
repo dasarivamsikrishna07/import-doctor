@@ -19,8 +19,9 @@ sys.path.insert(0, r"C:\Users\dasari\Documents\doctool\src")
 
 from importdoctor.application.services.fix_service import FixService
 from importdoctor.domain.errors import ImportDoctorError
+from importdoctor.domain.models.dataset import Dataset
 from importdoctor.domain.models.export import ExportOptions
-from importdoctor.domain.models.issue import Severity
+from importdoctor.domain.models.issue import Issue, Severity
 from importdoctor.main import build_services
 
 DIRS = [Path(p) for p in sys.argv[1:-1]]
@@ -43,7 +44,7 @@ stats = {
 }
 
 
-def snap(ds) -> tuple[list[str], list[list[str]]]:
+def snap(ds: Dataset) -> tuple[list[str], list[list[str]]]:
     names = [c.name for c in ds.columns]
     return names, [[str(ds.get(r, n)) for n in names] for r in range(ds.n_rows())]
 
@@ -134,7 +135,7 @@ for path in files:
 
     # --- repair, undo, redo ---------------------------------------------------------------
     fixes = FixService(ds, services.registry)
-    by_rule: dict[str, list] = {}
+    by_rule: dict[str, list[Issue]] = {}
     for issue in report.issues:
         by_rule.setdefault(issue.rule_id, []).append(issue)
     applied = 0

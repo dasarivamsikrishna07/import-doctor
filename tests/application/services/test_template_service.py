@@ -24,6 +24,7 @@ def test_list_and_group_by_category() -> None:
 def test_auto_map_matches_messy_headers() -> None:
     service = _service()
     template = service.get("quickbooks.customers")
+    assert template is not None
     dataset = FakeDataset(["Customer Name", "E-Mail", "Phone Number"], [["Acme", "a@b.com", "123"]])
     mapping = service.auto_map(dataset, template)
     assert mapping.incoming_for("Customer") == "Customer Name"  # alias match
@@ -34,6 +35,7 @@ def test_auto_map_matches_messy_headers() -> None:
 def test_prepare_clean_file_is_ready() -> None:
     service = _service()
     template = service.get("hubspot.contacts")  # required: Email
+    assert template is not None
     dataset = FakeDataset(["Email", "First Name"], [["a@b.com", "Al"], ["c@d.com", "Bo"]])
     result = service.prepare(dataset, template)
     assert result.readiness.ready is True
@@ -44,6 +46,7 @@ def test_prepare_clean_file_is_ready() -> None:
 def test_prepare_flags_bad_email_as_blocker() -> None:
     service = _service()
     template = service.get("hubspot.contacts")
+    assert template is not None
     dataset = FakeDataset(["E-Mail Address", "First Name"], [["not-an-email", "Al"]])
     result = service.prepare(dataset, template)
     assert result.mapping.incoming_for("Email") == "E-Mail Address"  # required is mapped
@@ -56,6 +59,7 @@ def test_prepare_flags_bad_email_as_blocker() -> None:
 def test_prepare_missing_required_column() -> None:
     service = _service()
     template = service.get("hubspot.contacts")  # Email required
+    assert template is not None
     dataset = FakeDataset(["Full Name"], [["Alice"]])
     result = service.prepare(dataset, template)
     assert "Email" in result.readiness.missing_required
@@ -67,6 +71,7 @@ def test_prepare_missing_required_column() -> None:
 def test_prepare_is_deterministic_and_read_only() -> None:
     service = _service()
     template = service.get("salesforce.leads")
+    assert template is not None
     dataset = FakeDataset(["Last Name", "Company"], [["Smith", "Acme"]])
     before = [dataset.get(0, c) for c in ("Last Name", "Company")]
     first = service.prepare(dataset, template)

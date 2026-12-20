@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from importdoctor.application.services.fix_service import FixService
@@ -9,7 +11,7 @@ from importdoctor.application.services.validation_service import ValidationServi
 from importdoctor.domain.errors import FixError
 from importdoctor.domain.models.issue import Issue, Location, LocationScope, Severity
 from importdoctor.domain.models.session import ParseOptions
-from importdoctor.infrastructure.dataset.arrow_dataset import ArrowDataset, ArrowDatasetFactory
+from importdoctor.infrastructure.dataset.arrow_dataset import ArrowDatasetFactory
 from importdoctor.infrastructure.parsers.csv_parser import CsvParser
 from importdoctor.infrastructure.registry import build_default_registry
 from tests.fakes.fake_dataset import FakeDataset
@@ -129,13 +131,13 @@ def test_auto_fix_without_fixer_raises() -> None:
         service.auto_fix(_issue("completeness.required_missing", 0, "email"))
 
 
-def test_full_parse_validate_fix_flow(tmp_path) -> None:
+def test_full_parse_validate_fix_flow(tmp_path: Path) -> None:
     file = tmp_path / "dirty.csv"
     file.write_text('name\n"alice "\nbob\n', encoding="utf-8")
     registry = build_default_registry()
     sink = ArrowDatasetFactory().new_sink()
     result = CsvParser().parse(str(file), ParseOptions(), sink, NeverCancel())
-    dataset: ArrowDataset = result.dataset
+    dataset = result.dataset
     report = ValidationService(registry).validate(dataset)
     ws_issues = [i for i in report.issues if i.rule_id == "whitespace.trim"]
     assert ws_issues

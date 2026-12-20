@@ -31,6 +31,9 @@ class _AlwaysCancel:
     def is_cancelled(self) -> bool:
         return True
 
+    def cancel(self) -> None:
+        pass
+
 
 def _dataset() -> FakeDataset:
     return FakeDataset(["name", "email"], [["alice", "a@x.com"], ["bob", ""], ["carol", "c@x.com"]])

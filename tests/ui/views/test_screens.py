@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pytestqt.qtbot import QtBot
+
 from importdoctor.application.services.duplicate_service import (
     DuplicateReport,
     DuplicateStats,
@@ -35,14 +37,14 @@ def _issue(rule_id: str, sev: Severity, msg: str, row: int) -> Issue:
 # --- Issue Explorer ---
 
 
-def test_issue_explorer_sets_and_counts(qtbot) -> None:
+def test_issue_explorer_sets_and_counts(qtbot: QtBot) -> None:
     view = IssueExplorerView()
     qtbot.addWidget(view)
     view.set_issues([_issue("r", Severity.ERROR, "bad", 0), _issue("r", Severity.INFO, "fyi", 1)])
     assert view.visible_count() == 2
 
 
-def test_issue_explorer_append_batch(qtbot) -> None:
+def test_issue_explorer_append_batch(qtbot: QtBot) -> None:
     view = IssueExplorerView()
     qtbot.addWidget(view)
     view.append_batch([_issue("r", Severity.WARNING, "w", 0)])
@@ -50,7 +52,7 @@ def test_issue_explorer_append_batch(qtbot) -> None:
     assert view.visible_count() == 2
 
 
-def test_issue_explorer_fix_all_signal(qtbot) -> None:
+def test_issue_explorer_fix_all_signal(qtbot: QtBot) -> None:
     view = IssueExplorerView()
     qtbot.addWidget(view)
     view.set_issues([_issue("r", Severity.ERROR, "bad", 0)])
@@ -61,7 +63,7 @@ def test_issue_explorer_fix_all_signal(qtbot) -> None:
 # --- Validation View ---
 
 
-def test_validation_view_lifecycle(qtbot) -> None:
+def test_validation_view_lifecycle(qtbot: QtBot) -> None:
     view = ValidationView()
     qtbot.addWidget(view)
     view.start()
@@ -83,7 +85,7 @@ def test_validation_view_lifecycle(qtbot) -> None:
 # --- Duplicate Review ---
 
 
-def test_duplicate_review_renders_groups(qtbot) -> None:
+def test_duplicate_review_renders_groups(qtbot: QtBot) -> None:
     view = DuplicateReviewView()
     qtbot.addWidget(view)
     group = DuplicateGroup(
@@ -100,7 +102,7 @@ def test_duplicate_review_renders_groups(qtbot) -> None:
     assert view._tree.topLevelItemCount() == 1
 
 
-def test_duplicate_review_empty(qtbot) -> None:
+def test_duplicate_review_empty(qtbot: QtBot) -> None:
     view = DuplicateReviewView()
     qtbot.addWidget(view)
     view.set_report(None)
@@ -125,7 +127,7 @@ def _rule_view(rule_id: str, enabled: bool = True) -> RuleView:
     )
 
 
-def test_rule_manager_lists_and_toggles(qtbot) -> None:
+def test_rule_manager_lists_and_toggles(qtbot: QtBot) -> None:
     view = RuleManagerView()
     qtbot.addWidget(view)
     view.set_rules([_rule_view("a"), _rule_view("b", enabled=False)])
@@ -135,19 +137,21 @@ def test_rule_manager_lists_and_toggles(qtbot) -> None:
     assert view.enabled_ids() == set()
 
 
-def test_rule_manager_search_hides(qtbot) -> None:
+def test_rule_manager_search_hides(qtbot: QtBot) -> None:
     view = RuleManagerView()
     qtbot.addWidget(view)
     view.set_rules([_rule_view("alpha"), _rule_view("beta")])
     view._search.setText("alph")
-    assert view._tree.topLevelItem(0).isHidden() is False
-    assert view._tree.topLevelItem(1).isHidden() is True
+    alpha, beta = view._tree.topLevelItem(0), view._tree.topLevelItem(1)
+    assert alpha is not None and beta is not None
+    assert alpha.isHidden() is False
+    assert beta.isHidden() is True
 
 
 # --- Diff View ---
 
 
-def test_diff_view_shows_changeset(qtbot) -> None:
+def test_diff_view_shows_changeset(qtbot: QtBot) -> None:
     view = DiffView()
     qtbot.addWidget(view)
     changeset = Changeset(edits=(CellEdit(CellRef(0, "name"), " a ", "a", FixType.TRIM),))
@@ -156,7 +160,7 @@ def test_diff_view_shows_changeset(qtbot) -> None:
     assert "1 cell edit(s)" in view._summary.text()
 
 
-def test_diff_view_undo_signal(qtbot) -> None:
+def test_diff_view_undo_signal(qtbot: QtBot) -> None:
     view = DiffView()
     qtbot.addWidget(view)
     view.set_undo_redo_enabled(can_undo=True, can_redo=True)
@@ -164,7 +168,7 @@ def test_diff_view_undo_signal(qtbot) -> None:
         view._undo.click()
 
 
-def test_validation_view_export_button(qtbot) -> None:
+def test_validation_view_export_button(qtbot: QtBot) -> None:
     view = ValidationView()
     qtbot.addWidget(view)
     with qtbot.waitSignal(view.exportRequested, timeout=1000):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QBrush, QColor
 
 from importdoctor.domain.models.issue import Issue, Location, LocationScope, Severity
 from importdoctor.ui.models.dataset_table_model import (
@@ -21,13 +22,16 @@ def _model() -> DatasetTableModel:
     return DatasetTableModel(ds)
 
 
-def _cell(rule, sev, row, col) -> Issue:
+def _cell(rule: str, sev: Severity, row: int, col: str) -> Issue:
     return Issue(rule, sev, "msg", Location(LocationScope.CELL, row, col))
 
 
-def _bg(model: DatasetTableModel, row: int, col: int):
+def _bg(model: DatasetTableModel, row: int, col: int) -> QColor | None:
     brush = model.data(model.index(row, col), _BG)
-    return brush.color() if brush is not None else None
+    if brush is None:
+        return None
+    assert isinstance(brush, QBrush)
+    return brush.color()
 
 
 def test_cell_highlight_by_severity() -> None:

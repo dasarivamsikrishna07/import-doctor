@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pytestqt.qtbot import QtBot
+
 from importdoctor.ui.app.command_router import CommandRegistry
 from importdoctor.ui.app.shortcuts import Command
 from importdoctor.ui.views.command_palette import CommandPalette
@@ -20,20 +22,20 @@ def _registry(calls: list[str]) -> CommandRegistry:
     return reg
 
 
-def test_palette_lists_all_commands(qtbot) -> None:
+def test_palette_lists_all_commands(qtbot: QtBot) -> None:
     palette = CommandPalette(_registry([]))
     qtbot.addWidget(palette)
     assert palette.visible_count() == 2
 
 
-def test_palette_filters(qtbot) -> None:
+def test_palette_filters(qtbot: QtBot) -> None:
     palette = CommandPalette(_registry([]))
     qtbot.addWidget(palette)
     palette._search.setText("export")
     assert palette.visible_count() == 1
 
 
-def test_palette_choose_runs_command(qtbot) -> None:
+def test_palette_choose_runs_command(qtbot: QtBot) -> None:
     calls: list[str] = []
     palette = CommandPalette(_registry(calls))
     qtbot.addWidget(palette)
@@ -55,7 +57,7 @@ class _Blocker(Worker):
         raise OperationCancelled("stopped")
 
 
-def test_task_center_tracks_active_tasks(qtbot) -> None:
+def test_task_center_tracks_active_tasks(qtbot: QtBot) -> None:
     manager = TaskManager()
     center = TaskCenter(manager)
     qtbot.addWidget(center)
@@ -68,7 +70,7 @@ def test_task_center_tracks_active_tasks(qtbot) -> None:
     qtbot.waitUntil(lambda: center.active_count() == 0, timeout=2000)
 
 
-def test_task_center_cancel_all(qtbot) -> None:
+def test_task_center_cancel_all(qtbot: QtBot) -> None:
     manager = TaskManager()
     center = TaskCenter(manager)
     qtbot.addWidget(center)
@@ -82,7 +84,7 @@ def test_task_center_cancel_all(qtbot) -> None:
 # --- Notifications ---
 
 
-def test_notify_adds_and_autodismisses(qtbot) -> None:
+def test_notify_adds_and_autodismisses(qtbot: QtBot) -> None:
     center = NotificationCenter(default_timeout_ms=50)
     qtbot.addWidget(center)
     center.notify(NotificationLevel.ERROR, "something failed")
@@ -90,7 +92,7 @@ def test_notify_adds_and_autodismisses(qtbot) -> None:
     qtbot.waitUntil(lambda: center.active_count() == 0, timeout=2000)
 
 
-def test_notify_emits_signal(qtbot) -> None:
+def test_notify_emits_signal(qtbot: QtBot) -> None:
     center = NotificationCenter(default_timeout_ms=50)
     qtbot.addWidget(center)
     with qtbot.waitSignal(center.notified, timeout=1000) as blocker:
@@ -98,7 +100,7 @@ def test_notify_emits_signal(qtbot) -> None:
     assert blocker.args == ["warning", "heads up"]
 
 
-def test_notify_severity_object_names(qtbot) -> None:
+def test_notify_severity_object_names(qtbot: QtBot) -> None:
     center = NotificationCenter(default_timeout_ms=5000)
     qtbot.addWidget(center)
     toast = center.notify(NotificationLevel.ERROR, "boom")

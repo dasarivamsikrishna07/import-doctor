@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from importdoctor.domain.rules.base import RuleContext, RuleScope
+from importdoctor.domain.rules.base import Rule, RuleContext, RuleScope
 from importdoctor.infrastructure.registry import build_default_registry
 from tests.fakes.fake_dataset import FakeDataset
 
@@ -20,32 +20,33 @@ def _ctx(**params: object) -> RuleContext:
     return RuleContext(dataset=_DATASET, params=params)
 
 
-def _streaming_rules() -> list[object]:
-    return [
-        rule
-        for rule in build_default_registry().all_rules()
-        if rule.metadata.category in (RuleScope.CELL, RuleScope.ROW)
-    ]
+def _streaming_rules() -> list[Rule]:
+    rules: list[Rule] = []
+    for rule in build_default_registry().all_rules():
+        if rule.metadata.category in (RuleScope.CELL, RuleScope.ROW):
+            assert isinstance(rule, Rule), rule.rule_id  # cell/row rules stream, never accumulate
+            rules.append(rule)
+    return rules
 
 
 @pytest.mark.parametrize("rule", _streaming_rules(), ids=lambda r: r.rule_id)
-def test_explicit_columns_restrict_targeting(rule: object) -> None:
+def test_explicit_columns_restrict_targeting(rule: Rule) -> None:
     """A rule given explicit columns must decline everything else.
 
     Rules that take no column parameter are exempt: they are row-scoped or apply everywhere.
     """
-    schema = rule.metadata.param_schema  # type: ignore[attr-defined]
+    schema = rule.metadata.param_schema
     if "columns" not in schema:
         return
     ctx = _ctx(columns=("chosen",))
-    assert rule.targets_column("chosen", ctx) is True  # type: ignore[attr-defined]
-    assert rule.targets_column("other", ctx) is False  # type: ignore[attr-defined]
+    assert rule.targets_column("chosen", ctx) is True
+    assert rule.targets_column("other", ctx) is False
 
 
 @pytest.mark.parametrize("rule", _streaming_rules(), ids=lambda r: r.rule_id)
-def test_targeting_is_decided_without_configuration(rule: object) -> None:
+def test_targeting_is_decided_without_configuration(rule: Rule) -> None:
     """Unconfigured targeting must be answerable and must not raise."""
-    assert isinstance(rule.targets_column("anything", _ctx()), bool)  # type: ignore[attr-defined]
+    assert isinstance(rule.targets_column("anything", _ctx()), bool)
 
 
 @pytest.mark.parametrize(
@@ -70,7 +71,8 @@ def test_targeting_is_decided_without_configuration(rule: object) -> None:
 def test_name_hinted_rules_pick_their_columns(rule_id: str, column: str, expected: bool) -> None:
     """Rules useful out of the box target by column name; the hints are part of the contract."""
     rule = build_default_registry().get(rule_id)
-    assert rule.targets_column(column, _ctx()) is expected  # type: ignore[attr-defined]
+    assert isinstance(rule, Rule)
+    assert rule.targets_column(column, _ctx()) is expected
 
 
 @pytest.mark.parametrize(
@@ -80,5 +82,6 @@ def test_name_hinted_rules_pick_their_columns(rule_id: str, column: str, expecte
 def test_opt_in_rules_target_nothing_until_configured(rule_id: str) -> None:
     """A rule with no safe default must stay off rather than guess a column."""
     rule = build_default_registry().get(rule_id)
-    assert rule.targets_column("anything", _ctx()) is False  # type: ignore[attr-defined]
-    assert rule.targets_column("x", _ctx(columns=("x",))) is True  # type: ignore[attr-defined]
+    assert isinstance(rule, Rule)
+    assert rule.targets_column("anything", _ctx()) is False
+    assert rule.targets_column("x", _ctx(columns=("x",))) is True

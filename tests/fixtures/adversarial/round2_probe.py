@@ -64,7 +64,7 @@ for name, data, expectation in CASES:
     try:
         result = services.imports.open(str(path))
         ids = [i.rule_id.replace("parser.csv.", "") for i in result.issues]
-        worst = max((i.severity for i in result.issues), default=None)
+        worst = max((i.severity for i in result.issues), key=lambda s: s.rank, default=None)
         tag = "ERROR" if worst is Severity.ERROR else ("warn" if result.issues else "clean")
         print(
             f"{name:32}{tag:10}{result.dataset.n_rows():>5} {result.stats.rows_skipped:>5}  "

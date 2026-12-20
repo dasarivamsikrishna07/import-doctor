@@ -6,7 +6,8 @@ import pytest
 
 from importdoctor.application.engine.rule_engine import RuleEngine
 from importdoctor.domain.models.issue import Issue, Severity
-from importdoctor.domain.rules.base import CellUnit, RuleContext
+from importdoctor.domain.rules.base import AnyRule, CellUnit, Rule, RuleContext
+from importdoctor.domain.types import CellValue
 from importdoctor.infrastructure.rules.dates import (
     DateAmbiguousRule,
     DateFormatRule,
@@ -27,16 +28,18 @@ from tests.fakes.fake_dataset import FakeDataset
 from tests.fakes.fake_ports import NeverCancel
 
 
-def _run(rule: object, column: str, value: object, **params: object) -> list[Issue]:
+def _run(rule: Rule, column: str, value: CellValue, **params: object) -> list[Issue]:
     ctx = RuleContext(dataset=FakeDataset([column], [[value]]), params=params)
-    if not rule.applies_to(ctx):  # type: ignore[attr-defined]
+    if not rule.applies_to(ctx):
         return []
-    return list(rule.evaluate(CellUnit(0, column, value), ctx))  # type: ignore[attr-defined]
+    return list(rule.evaluate(CellUnit(0, column, value), ctx))
 
 
-def _column_run(rule: object, column: str, values: list[object], **params: object) -> list[Issue]:
+def _column_run(
+    rule: AnyRule, column: str, values: list[CellValue], **params: object
+) -> list[Issue]:
     dataset = FakeDataset([column], [[v] for v in values])
-    return list(RuleEngine().run(dataset, (rule,), NeverCancel(), {rule.rule_id: params}).issues)  # type: ignore[attr-defined]
+    return list(RuleEngine().run(dataset, (rule,), NeverCancel(), {rule.rule_id: params}).issues)
 
 
 # --- dates -------------------------------------------------------------------------------

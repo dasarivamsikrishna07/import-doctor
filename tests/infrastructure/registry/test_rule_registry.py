@@ -8,6 +8,8 @@ from importdoctor.domain.errors import PluginError
 from importdoctor.domain.models.health import Dimension
 from importdoctor.domain.ports import RuleRegistry
 from importdoctor.domain.rules.base import RuleScope
+from importdoctor.infrastructure.exporters.csv_exporter import CsvExporter
+from importdoctor.infrastructure.parsers.csv_parser import CsvParser
 from importdoctor.infrastructure.registry import (
     InMemoryRuleRegistry,
     build_default_registry,
@@ -78,19 +80,11 @@ def test_duplicate_fixer_raises() -> None:
         reg.register_fixer(fixer)
 
 
-class _FakeParser:
-    format_id = "csv"
-
-
-class _FakeExporter:
-    format_id = "csv"
-
-
 def test_parser_and_exporter_registration_and_lookup() -> None:
     reg = InMemoryRuleRegistry()
-    parser, exporter = _FakeParser(), _FakeExporter()
-    reg.register_parser(parser)  # type: ignore[arg-type]
-    reg.register_exporter(exporter)  # type: ignore[arg-type]
+    parser, exporter = CsvParser(), CsvExporter()
+    reg.register_parser(parser)
+    reg.register_exporter(exporter)
     assert reg.parser_for("csv") is parser
     assert reg.exporter_for("csv") is exporter
     assert reg.parser_for("missing") is None

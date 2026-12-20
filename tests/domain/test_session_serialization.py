@@ -5,9 +5,10 @@ from __future__ import annotations
 import pytest
 
 from importdoctor.domain.errors import SessionError
+from importdoctor.domain.models.column import ColumnType
 from importdoctor.domain.models.fix import CellEdit, FixType
 from importdoctor.domain.models.issue import CellRef
-from importdoctor.domain.models.schema import ColumnSchema, ColumnType, Schema
+from importdoctor.domain.models.schema import ColumnSchema, Schema
 from importdoctor.domain.models.session import (
     SESSION_FORMAT_VERSION,
     BadRowPolicy,

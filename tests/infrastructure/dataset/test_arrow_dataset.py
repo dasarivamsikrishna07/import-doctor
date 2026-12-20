@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pyarrow as pa
 import pytest
 
@@ -114,7 +116,7 @@ def test_chunks_rejects_nonpositive_size() -> None:
     "access",
     [lambda ds: ds.get(99, "name"), lambda ds: ds.get(0, "missing"), lambda ds: ds.get(0, 5)],
 )
-def test_out_of_range_access_raises(access) -> None:
+def test_out_of_range_access_raises(access: Callable[[ArrowDataset], object]) -> None:
     with pytest.raises(ImportDoctorError):
         access(_dataset())
 

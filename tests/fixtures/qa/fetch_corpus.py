@@ -21,7 +21,8 @@ REPOS = [
 def get(url: str, timeout: int = 60) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "qa-eval"})
     with urllib.request.urlopen(request, timeout=timeout) as response:
-        return response.read()
+        body: bytes = response.read()
+    return body
 
 
 wanted: list[tuple[str, str, str]] = []

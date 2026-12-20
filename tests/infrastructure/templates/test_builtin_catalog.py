@@ -39,5 +39,7 @@ def test_every_template_has_metadata_and_required_columns() -> None:
 
 def test_get_known_and_unknown() -> None:
     catalog = BuiltinTemplateCatalog()
-    assert catalog.get("hubspot.contacts").object_name == "Contacts"
+    known = catalog.get("hubspot.contacts")
+    assert known is not None
+    assert known.object_name == "Contacts"
     assert catalog.get("does.not.exist") is None

@@ -15,7 +15,9 @@ from pathlib import Path
 sys.path.insert(0, r"C:\Users\dasari\Documents\doctool\src")
 
 from importdoctor.domain.errors import ImportDoctorError
+from importdoctor.domain.models.dataset import Dataset
 from importdoctor.domain.models.export import ExportOptions
+from importdoctor.domain.types import CellValue
 from importdoctor.main import build_services
 
 DATA = Path(sys.argv[1])
@@ -27,7 +29,7 @@ defects: list[str] = []
 summary: list[tuple[str, str, str, str, str]] = []
 
 
-def cells(dataset) -> list[list[object]]:
+def cells(dataset: Dataset) -> list[list[CellValue]]:
     names = [c.name for c in dataset.columns]
     return [[dataset.get(r, n) for n in names] for r in range(dataset.n_rows())]
 

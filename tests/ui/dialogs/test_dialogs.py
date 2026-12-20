@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from pytestqt.qtbot import QtBot
+
 from importdoctor.application.config.settings import Settings
 from importdoctor.domain.models.export import JsonShape
 from importdoctor.infrastructure.persistence.config_store import FileConfigStore
@@ -12,7 +14,7 @@ from importdoctor.ui.dialogs.import_options_dialog import ImportOptionsDialog
 from importdoctor.ui.dialogs.preferences_dialog import PreferencesDialog
 
 
-def test_import_dialog_default_options(qtbot) -> None:
+def test_import_dialog_default_options(qtbot: QtBot) -> None:
     dialog = ImportOptionsDialog("/data/people.csv")
     qtbot.addWidget(dialog)
     options = dialog.parse_options()
@@ -21,7 +23,7 @@ def test_import_dialog_default_options(qtbot) -> None:
     assert options.has_header is None
 
 
-def test_import_dialog_selected_options(qtbot) -> None:
+def test_import_dialog_selected_options(qtbot: QtBot) -> None:
     dialog = ImportOptionsDialog("/data/people.csv")
     qtbot.addWidget(dialog)
     dialog._encoding.setCurrentText("UTF-8")
@@ -35,7 +37,7 @@ def test_import_dialog_selected_options(qtbot) -> None:
     assert options.trim_whitespace is True
 
 
-def test_export_dialog_builds_options(qtbot) -> None:
+def test_export_dialog_builds_options(qtbot: QtBot) -> None:
     dialog = ExportDialog("/out/clean.json")
     qtbot.addWidget(dialog)
     dialog._format.setCurrentText("json")
@@ -48,7 +50,7 @@ def test_export_dialog_builds_options(qtbot) -> None:
     assert dialog.path == "/out/clean.json"
 
 
-def test_preferences_dialog_reads_and_writes(qtbot, tmp_path: Path) -> None:
+def test_preferences_dialog_reads_and_writes(qtbot: QtBot, tmp_path: Path) -> None:
     store = FileConfigStore(tmp_path / "config.json")
     settings = Settings(store)
     dialog = PreferencesDialog(settings)
@@ -65,7 +67,7 @@ def test_preferences_dialog_reads_and_writes(qtbot, tmp_path: Path) -> None:
     assert settings.log_level == "warning"
 
 
-def test_duplicate_key_dialog_defaults_to_every_column(qtbot) -> None:
+def test_duplicate_key_dialog_defaults_to_every_column(qtbot: QtBot) -> None:
     """Opening it and pressing OK must reproduce the old exact-duplicate behaviour."""
     from importdoctor.ui.dialogs.duplicate_key_dialog import DuplicateKeyDialog
 
@@ -74,7 +76,7 @@ def test_duplicate_key_dialog_defaults_to_every_column(qtbot) -> None:
     assert dialog.key_columns() == ("account_id", "company", "contact_email")
 
 
-def test_duplicate_key_dialog_returns_only_ticked_columns(qtbot) -> None:
+def test_duplicate_key_dialog_returns_only_ticked_columns(qtbot: QtBot) -> None:
     from importdoctor.ui.dialogs.duplicate_key_dialog import DuplicateKeyDialog
 
     dialog = DuplicateKeyDialog(["account_id", "company", "contact_email"])
@@ -83,7 +85,7 @@ def test_duplicate_key_dialog_returns_only_ticked_columns(qtbot) -> None:
     assert dialog.key_columns() == ("company", "contact_email")  # dataset order, not click order
 
 
-def test_duplicate_key_dialog_refuses_an_empty_selection(qtbot) -> None:
+def test_duplicate_key_dialog_refuses_an_empty_selection(qtbot: QtBot) -> None:
     """Comparing on no columns would make every row a duplicate of every other."""
     from PySide6.QtWidgets import QDialogButtonBox
 

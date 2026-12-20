@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
+
+import pytest
 
 from importdoctor.domain.models.fix import CellEdit, FixType
 from importdoctor.domain.models.issue import CellRef
@@ -134,16 +137,16 @@ def test_clear_removes_file(tmp_path: Path) -> None:
     journal.clear()  # idempotent
 
 
-def test_compact_write_failure_removes_temp(tmp_path: Path, monkeypatch) -> None:
-    import importdoctor.infrastructure.persistence.journal as mod
-
+def test_compact_write_failure_removes_temp(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     journal = NdjsonJournal(tmp_path / "journal.ndjson")
     journal.append(_record(1))
 
     def boom(_src: object, _dst: object) -> None:
         raise OSError("disk full")
 
-    monkeypatch.setattr(mod.os, "replace", boom)
+    monkeypatch.setattr(os, "replace", boom)
     try:
         journal.compact(keep_after_seq=0)
     except OSError:

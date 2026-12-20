@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from typing import cast
 
 import pytest
@@ -24,6 +24,7 @@ from importdoctor.domain.rules.base import (
     RuleScope,
     WorkUnit,
 )
+from importdoctor.domain.types import CellValue
 from importdoctor.infrastructure.rules.whitespace import TrimWhitespaceRule
 from tests.fakes.fake_dataset import FakeDataset
 from tests.fakes.fake_ports import AlwaysCancel, NeverCancel
@@ -216,7 +217,7 @@ def test_finalize_rules_appear_in_rule_results() -> None:
 class _CountingDataset(FakeDataset):
     """Counts how many times the engine iterates the dataset."""
 
-    def __init__(self, columns: list[str], rows: list[list[object]]) -> None:
+    def __init__(self, columns: Sequence[str], rows: Sequence[Sequence[CellValue]]) -> None:
         super().__init__(columns, rows)
         self.chunk_passes = 0
 
@@ -247,6 +248,9 @@ class _CancelAfterFirstChunk:
     def is_cancelled(self) -> bool:
         self._checks += 1
         return self._checks > 1
+
+    def cancel(self) -> None:
+        pass
 
 
 def test_plan_exposes_the_partitioned_rules() -> None:

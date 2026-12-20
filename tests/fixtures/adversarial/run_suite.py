@@ -64,8 +64,8 @@ for path in sorted(FILES.iterdir()):
 width = max(len(r[0]) for r in rows) + 2
 print(f"\n{'FILE'.ljust(width)}{'VERDICT'.ljust(21)}{'TIME'.ljust(8)}DETAIL")
 print("-" * 132)
-for name, verdict, elapsed, detail in rows:
-    print(f"{name.ljust(width)}{verdict.ljust(21)}{elapsed.ljust(8)}{detail}")
+for name, verdict, took, detail in rows:
+    print(f"{name.ljust(width)}{verdict.ljust(21)}{took.ljust(8)}{detail}")
 
 crashes = [r for r in rows if "!!" in r[1]]
 print(f"\n{len(rows)} files · {len(crashes)} raw crash(es)")

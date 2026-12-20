@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pytestqt.qtbot import QtBot
+
 from importdoctor.domain.models.health import (
     Band,
     Dimension,
@@ -26,14 +28,14 @@ def _score(overall: float) -> HealthScore:
     )
 
 
-def test_empty_state_shows_na(qtbot) -> None:
+def test_empty_state_shows_na(qtbot: QtBot) -> None:
     panel = HealthPanel()
     qtbot.addWidget(panel)
     panel.set_score(None)
     assert panel._score_label.text() == "N/A"
 
 
-def test_renders_good_score(qtbot) -> None:
+def test_renders_good_score(qtbot: QtBot) -> None:
     panel = HealthPanel()
     qtbot.addWidget(panel)
     panel.set_score(_score(95.0))
@@ -42,7 +44,7 @@ def test_renders_good_score(qtbot) -> None:
     assert "12 issue(s)" in panel._summary.text()
 
 
-def test_critical_score_uses_error_styling(qtbot) -> None:
+def test_critical_score_uses_error_styling(qtbot: QtBot) -> None:
     panel = HealthPanel()
     qtbot.addWidget(panel)
     panel.set_score(_score(20.0))
@@ -50,7 +52,7 @@ def test_critical_score_uses_error_styling(qtbot) -> None:
     assert panel._band_label.objectName() == "SeverityError"
 
 
-def test_rerender_clears_previous_dimensions(qtbot) -> None:
+def test_rerender_clears_previous_dimensions(qtbot: QtBot) -> None:
     panel = HealthPanel()
     qtbot.addWidget(panel)
     panel.set_score(_score(80.0))

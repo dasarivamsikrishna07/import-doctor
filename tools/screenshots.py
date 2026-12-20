@@ -15,8 +15,16 @@ from __future__ import annotations
 import sys
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QSize
+
+if TYPE_CHECKING:
+    from PySide6.QtWidgets import QWidget
+
+    from importdoctor.domain.models.dataset import Dataset
+    from importdoctor.domain.models.health import HealthScore
+    from importdoctor.domain.models.issue import Issue
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO_ROOT / "src"))
@@ -26,10 +34,10 @@ WINDOW = QSize(1180, 760)
 PANEL = QSize(1000, 620)
 
 
-def _sample_issues():
+def _sample_issues() -> list[Issue]:
     from importdoctor.domain.models.issue import Issue, Location, LocationScope, Severity
 
-    made = []
+    made: list[Issue] = []
     for row in range(140):
         made.append(
             Issue(
@@ -69,7 +77,7 @@ def _sample_issues():
     return made
 
 
-def _sample_health():
+def _sample_health() -> HealthScore:
     from importdoctor.domain.models.health import Band, HealthScore
 
     return HealthScore(
@@ -78,12 +86,12 @@ def _sample_health():
         dimensions=(),
         total_rows=200_000,
         total_issues=183,
-        computed_at=datetime(2026, 8, 6, 9, 30),
+        computed_at=datetime(2026, 8, 6, 9, 30).timestamp(),
         config_hash="rc1",
     )
 
 
-def _sample_dataset():
+def _sample_dataset() -> Dataset:
     from importdoctor.domain.models.column import ColumnSpec
     from importdoctor.domain.models.dataset import DatasetChunk
     from importdoctor.infrastructure.dataset.arrow_dataset import ArrowDatasetFactory
@@ -108,7 +116,7 @@ def _sample_dataset():
     return sink.finish()
 
 
-def _save(widget, path: Path, size: QSize) -> None:
+def _save(widget: QWidget, path: Path, size: QSize) -> None:
     widget.resize(size)
     widget.show()
     from PySide6.QtWidgets import QApplication

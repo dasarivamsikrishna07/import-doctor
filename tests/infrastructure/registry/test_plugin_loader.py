@@ -10,6 +10,7 @@ from importdoctor.constants import ENTRY_POINT_RULES
 from importdoctor.domain.errors import PluginError
 from importdoctor.domain.models.health import Dimension
 from importdoctor.domain.models.issue import Issue, Location, LocationScope, Severity
+from importdoctor.domain.ports import Logger
 from importdoctor.domain.rules.base import (
     BaseRule,
     CellUnit,
@@ -28,7 +29,7 @@ from importdoctor.infrastructure.registry.plugin_loader import (
 from importdoctor.infrastructure.registry.plugin_loader import (
     _EntryPointLike as EntryPointLike,
 )
-from importdoctor.sdk.manifest import EntryPointRef, parse_manifest
+from importdoctor.sdk.manifest import EntryPointRef, PluginManifest, parse_manifest
 
 
 def _manifest(
@@ -36,7 +37,7 @@ def _manifest(
     *,
     api_version: str = "1.0",
     network: bool = False,
-):
+) -> PluginManifest:
     net = "true" if network else "false"
     return parse_manifest(
         f'id="{plugin_id}"\nname="Demo"\nversion="1.0.0"\napi_version="{api_version}"\n'
@@ -67,10 +68,12 @@ def _make_rule_class(rule_id: str) -> type[BaseRule]:
     return _PluginRule
 
 
-def _candidate(rule_cls: type[BaseRule], **manifest_kwargs: object) -> PluginCandidate:
+def _candidate(
+    rule_cls: type[BaseRule], *, api_version: str = "1.0", network: bool = False
+) -> PluginCandidate:
     ref = EntryPointRef(name="demo_rule", object_path="m:C", group=ENTRY_POINT_RULES)
     return PluginCandidate(
-        manifest=_manifest(**manifest_kwargs),
+        manifest=_manifest(api_version=api_version, network=network),
         components=((ref, lambda: rule_cls),),
     )
 
@@ -164,13 +167,15 @@ def test_logger_is_notified_on_component_failure() -> None:
 
         def error(self, event: str, **ctx: object) -> None: ...
         def exception(self, event: str, **ctx: object) -> None: ...
-        def child(self, **ctx: object): ...
+        def child(self, **ctx: object) -> Logger:
+            return self
+
         def close(self) -> None: ...
 
     registry = build_default_registry()
     dup_id = registry.all_rules()[0].rule_id
     rule_cls = _make_rule_class(dup_id)
-    PluginLoader(logger=_Logger()).load([_candidate(rule_cls)], registry)  # type: ignore[arg-type]
+    PluginLoader(logger=_Logger()).load([_candidate(rule_cls)], registry)
     assert events and events[0][0] == "plugin_component_failed"
 
 
@@ -197,7 +202,7 @@ def test_registers_fixer_parser_exporter_and_schema() -> None:
     schema = Schema(schema_id="acme", name="acme-schema", version=1, columns=())
 
     class _SchemaProvider:
-        def schemas(self):
+        def schemas(self) -> list[Schema]:
             return [schema]
 
     components = (
@@ -334,7 +339,7 @@ def test_default_collect_entry_points_reads_real_metadata(monkeypatch: pytest.Mo
         def load(self) -> object:
             return object()
 
-    def fake_entry_points(*, group: str):
+    def fake_entry_points(*, group: str) -> list[_EP]:
         return [_EP(group)] if group == ENTRY_POINT_RULES else []
 
     monkeypatch.setattr(md, "entry_points", fake_entry_points)

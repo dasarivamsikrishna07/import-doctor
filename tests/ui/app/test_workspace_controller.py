@@ -6,21 +6,41 @@ covered by the synchronous application/infrastructure suites.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Collection, Sequence
 from dataclasses import replace as dataclass_replace
 from pathlib import Path
 from tempfile import mkdtemp
 from typing import cast
 
+import pytest
 from PySide6.QtWidgets import QDialog, QWidget
+from pytestqt.qtbot import QtBot
 
-from importdoctor.domain.models.health import Band, HealthScore
+from importdoctor.application.engine.rule_engine import (
+    BatchCallback,
+    ParamsByRule,
+    ValidationReport,
+)
+from importdoctor.application.services.duplicate_service import DuplicateReport
+from importdoctor.application.services.export_service import ExportService
+from importdoctor.application.services.health_service import HealthService
+from importdoctor.application.services.import_service import ImportService
+from importdoctor.application.services.validation_service import ValidationService
+from importdoctor.domain.models.dataset import Dataset
+from importdoctor.domain.models.export import ExportOptions, ExportResult, ExportStats
+from importdoctor.domain.models.fix import Changeset
+from importdoctor.domain.models.health import Band, DimensionWeights, HealthScore
 from importdoctor.domain.models.issue import (
     Issue,
     Location,
     LocationScope,
     Severity,
 )
+from importdoctor.domain.models.parsing import ParseResult, ParseStats
+from importdoctor.domain.models.rule_result import RuleResult
+from importdoctor.domain.models.session import ParseOptions
+from importdoctor.domain.ports import CancellationToken, ProgressFn
+from importdoctor.infrastructure.registry import InMemoryRuleRegistry
 from importdoctor.ui.app.workspace_controller import WorkspaceController
 from importdoctor.ui.dialogs.fix_preview_dialog import FixPreviewDialog
 from importdoctor.ui.views.data_grid_view import DataGridView
@@ -28,31 +48,19 @@ from importdoctor.ui.views.diff_view import DiffView
 from importdoctor.ui.views.duplicate_review_view import DuplicateReviewView
 from importdoctor.ui.views.validation_view import ValidationView
 from importdoctor.ui.workers.task_manager import TaskManager
+from tests.fakes.fake_dataset import FakeDataset
 
 # --- fakes -----------------------------------------------------------------------------------
 
 
-class _FakeDataset:
+class _FakeDataset(FakeDataset):
+    """``rows`` rows of a single ``name`` column, every cell ``"x"``."""
+
     def __init__(self, rows: int = 2) -> None:
-        self._rows = rows
-
-    @property
-    def columns(self):
-        from importdoctor.domain.models.column import ColumnSpec
-
-        return (ColumnSpec(name="name", index=0),)
-
-    def n_rows(self) -> int:
-        return self._rows
-
-    def get(self, row, col):
-        return "x"
+        super().__init__(["name"], [["x"]] * rows)
 
 
-def _fake_parse_result(rows: int = 3):
-    from importdoctor.domain.models.parsing import ParseResult, ParseStats
-    from importdoctor.domain.models.session import ParseOptions
-
+def _fake_parse_result(rows: int = 3) -> ParseResult:
     return ParseResult(
         dataset=_FakeDataset(rows),
         effective_options=ParseOptions(format_id="csv"),
@@ -62,8 +70,18 @@ def _fake_parse_result(rows: int = 3):
     )
 
 
-class _FakeImportService:
-    def open(self, path, options=None, cancel=None, on_progress=None):
+class _FakeImportService(ImportService):
+    # The real constructor needs a registry and a dataset factory; this fake uses neither.
+    def __init__(self) -> None:
+        pass
+
+    def open(
+        self,
+        path: str,
+        options: ParseOptions | None = None,
+        cancel: CancellationToken | None = None,
+        on_progress: ProgressFn | None = None,
+    ) -> ParseResult:
         if str(path).endswith(".bad"):
             from importdoctor.domain.errors import UnsupportedFormatError
 
@@ -71,24 +89,34 @@ class _FakeImportService:
         return _fake_parse_result(3)
 
 
-@dataclass
-class _FakeReport:
-    issues: tuple
-    rule_results: tuple = ()
+class _FakeValidationService(ValidationService):
+    # The real constructor needs a registry; this fake runs no rules.
+    def __init__(self) -> None:
+        pass
 
-
-class _FakeValidationService:
     def validate(
-        self, dataset, cancel=None, on_batch=None, params_by_rule=None, enabled_rule_ids=None
-    ):
+        self,
+        dataset: Dataset,
+        cancel: CancellationToken | None = None,
+        params_by_rule: ParamsByRule | None = None,
+        on_batch: BatchCallback | None = None,
+        enabled_rule_ids: Collection[str] | None = None,
+    ) -> ValidationReport:
         issue = Issue("r", Severity.WARNING, "w", Location(LocationScope.CELL, 0, "name"))
         if on_batch is not None:
             on_batch([issue])
-        return _FakeReport(issues=(issue,))
+        return ValidationReport(issues=(issue,), rule_results=())
 
 
-class _FakeHealthService:
-    def compute(self, rule_results, evaluated_rows, computed_at, weights=None, total_issues=None):
+class _FakeHealthService(HealthService):
+    def compute(
+        self,
+        rule_results: Sequence[RuleResult],
+        evaluated_rows: int,
+        computed_at: float,
+        weights: DimensionWeights | None = None,
+        total_issues: int | None = None,
+    ) -> HealthScore:
         return HealthScore(
             overall=80.0,
             band=Band.FAIR,
@@ -100,16 +128,34 @@ class _FakeHealthService:
         )
 
 
-class _RecordingExportService:
+class _RecordingExportService(ExportService):
+    # The real constructor needs a registry; this fake writes nothing.
     def __init__(self) -> None:
-        self.calls: list[tuple] = []
+        self.calls: list[tuple[str, str]] = []
 
-    def export(self, dataset, path, options, cancel=None, on_progress=None, changeset=None):
+    def export(
+        self,
+        dataset: Dataset,
+        path: str,
+        options: ExportOptions,
+        cancel: CancellationToken | None = None,
+        on_progress: ProgressFn | None = None,
+        changeset: Changeset | None = None,
+    ) -> ExportResult:
         self.calls.append((path, options.format_id))
-        return None
+        return ExportResult(path=path, stats=ExportStats(0, 0, 0))
 
 
-def _make(qtbot, *, auto_validate=True, tmp_path=None):
+def _make(
+    qtbot: QtBot, *, auto_validate: bool = True, tmp_path: Path | None = None
+) -> tuple[
+    WorkspaceController,
+    DataGridView,
+    ValidationView,
+    DiffView,
+    list[str],
+    _RecordingExportService,
+]:
     from importdoctor.application.config.settings import Settings
     from importdoctor.application.reporting.markdown_report_renderer import MarkdownReportRenderer
     from importdoctor.application.reporting.report_service import ReportService
@@ -192,7 +238,7 @@ def _make(qtbot, *, auto_validate=True, tmp_path=None):
     return controller, grid, validation, diff, nav, export
 
 
-def test_open_populates_grid_and_navigates(qtbot) -> None:
+def test_open_populates_grid_and_navigates(qtbot: QtBot) -> None:
     controller, grid, _validation, _diff, nav, _export = _make(qtbot, auto_validate=False)
     with qtbot.waitSignal(controller.statusChanged, timeout=3000):
         controller.open("/data/people.csv")
@@ -200,7 +246,7 @@ def test_open_populates_grid_and_navigates(qtbot) -> None:
     assert grid._model.rowCount() == 3  # dataset rendered
 
 
-def test_open_auto_validates_and_updates_health(qtbot) -> None:
+def test_open_auto_validates_and_updates_health(qtbot: QtBot) -> None:
     controller, _grid, validation, _diff, nav, _export = _make(qtbot, auto_validate=True)
     # open -> auto-validate -> health computed and issues streamed.
     controller.open("/data/people.csv")
@@ -209,14 +255,14 @@ def test_open_auto_validates_and_updates_health(qtbot) -> None:
     assert validation._health._score_label.text() == "80"
 
 
-def test_open_failure_raises_error(qtbot) -> None:
+def test_open_failure_raises_error(qtbot: QtBot) -> None:
     controller, _grid, _validation, _diff, _nav, _export = _make(qtbot, auto_validate=False)
     with qtbot.waitSignal(controller.errorRaised, timeout=3000) as blocker:
         controller.open("/data/thing.bad")
     assert "nope" in blocker.args[0]
 
 
-def test_export_invokes_service(qtbot, monkeypatch) -> None:
+def test_export_invokes_service(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch) -> None:
     from PySide6.QtWidgets import QMessageBox
 
     from importdoctor.domain.models.export import ExportOptions
@@ -234,13 +280,32 @@ def test_export_invokes_service(qtbot, monkeypatch) -> None:
     assert blocker.args == ["/out/clean.csv"]
 
 
-def test_validate_without_dataset_is_noop(qtbot) -> None:
+def test_validate_without_dataset_is_noop(qtbot: QtBot) -> None:
     controller, _grid, _validation, _diff, nav, _export = _make(qtbot, auto_validate=False)
     controller.validate()  # no dataset loaded
     assert nav == []
 
 
-def _inject_whitespace_case(qtbot, tmp_path, *, auto_validate=False):
+def _dupe_report(controller: WorkspaceController) -> DuplicateReport:
+    """The controller's duplicate report, which the caller has already waited for."""
+    report = controller._dupe_report
+    assert report is not None
+    return report
+
+
+def _inject_whitespace_case(
+    qtbot: QtBot, tmp_path: Path, *, auto_validate: bool = False
+) -> tuple[
+    tuple[
+        WorkspaceController,
+        DataGridView,
+        ValidationView,
+        DiffView,
+        list[str],
+        _RecordingExportService,
+    ],
+    Dataset,
+]:
     """A controller with a real dataset/FixService and one trailing-whitespace issue queued."""
     from importdoctor.application.services.fix_service import FixService
     from importdoctor.application.services.import_service import ImportService
@@ -269,7 +334,9 @@ def _inject_whitespace_case(qtbot, tmp_path, *, auto_validate=False):
     return result, dataset
 
 
-def test_fix_all_confirmed_cleans_and_shows_diff(qtbot, tmp_path, monkeypatch) -> None:
+def test_fix_all_confirmed_cleans_and_shows_diff(
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
     # Confirm the affected-count dialog (hard-rule #8).
     monkeypatch.setattr(FixPreviewDialog, "exec", lambda self: QDialog.DialogCode.Accepted)
@@ -286,7 +353,9 @@ def test_fix_all_confirmed_cleans_and_shows_diff(qtbot, tmp_path, monkeypatch) -
     assert sig.args == [True, False]  # undo now available, redo not
 
 
-def test_fix_all_cancelled_leaves_data_unchanged(qtbot, tmp_path, monkeypatch) -> None:
+def test_fix_all_cancelled_leaves_data_unchanged(
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
     monkeypatch.setattr(FixPreviewDialog, "exec", lambda self: QDialog.DialogCode.Rejected)
     (controller, _grid, _validation, _diff, nav, _export), dataset = _inject_whitespace_case(
@@ -300,7 +369,9 @@ def test_fix_all_cancelled_leaves_data_unchanged(qtbot, tmp_path, monkeypatch) -
     assert "cancelled" in blocker.args[0].lower()
 
 
-def test_undo_reverts_applied_fix(qtbot, tmp_path, monkeypatch) -> None:
+def test_undo_reverts_applied_fix(
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
     monkeypatch.setattr(FixPreviewDialog, "exec", lambda self: QDialog.DialogCode.Accepted)
     (controller, _grid, _validation, _diff, _nav, _export), dataset = _inject_whitespace_case(
@@ -314,7 +385,7 @@ def test_undo_reverts_applied_fix(qtbot, tmp_path, monkeypatch) -> None:
     assert sig.args == [False, True]  # nothing to undo, redo available
 
 
-def test_issue_click_navigates_to_data_and_selects_cell(qtbot) -> None:
+def test_issue_click_navigates_to_data_and_selects_cell(qtbot: QtBot) -> None:
     controller, grid, _validation, _diff, nav, _export = _make(qtbot, auto_validate=False)
     with qtbot.waitSignal(controller.statusChanged, timeout=3000):
         controller.open("/data/people.csv")  # fake dataset with a 'name' column
@@ -325,14 +396,14 @@ def test_issue_click_navigates_to_data_and_selects_cell(qtbot) -> None:
     assert grid._table.currentIndex().row() == 0
 
 
-def test_issue_click_dataset_scope_is_noop(qtbot) -> None:
+def test_issue_click_dataset_scope_is_noop(qtbot: QtBot) -> None:
     controller, _grid, _validation, _diff, nav, _export = _make(qtbot, auto_validate=False)
     before = list(nav)
     controller._on_issue_selected(Issue("r", Severity.ERROR, "m", Location(LocationScope.DATASET)))
     assert nav == before  # nothing to scroll to → no navigation
 
 
-def test_validation_highlights_problem_cells(qtbot) -> None:
+def test_validation_highlights_problem_cells(qtbot: QtBot) -> None:
     from PySide6.QtCore import Qt
 
     controller, grid, _validation, _diff, _nav, _export = _make(qtbot, auto_validate=True)
@@ -345,7 +416,9 @@ def test_validation_highlights_problem_cells(qtbot) -> None:
     )
 
 
-def test_fix_all_marks_fixed_cells(qtbot, tmp_path, monkeypatch) -> None:
+def test_fix_all_marks_fixed_cells(
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
     monkeypatch.setattr(FixPreviewDialog, "exec", lambda self: QDialog.DialogCode.Accepted)
     (controller, grid, _validation, _diff, _nav, _export), _dataset = _inject_whitespace_case(
@@ -355,7 +428,7 @@ def test_fix_all_marks_fixed_cells(qtbot, tmp_path, monkeypatch) -> None:
     assert (0, "name") in grid._model._fixed  # the trimmed cell is flagged as just-fixed
 
 
-def test_quality_dashboard_updates_after_validate(qtbot) -> None:
+def test_quality_dashboard_updates_after_validate(qtbot: QtBot) -> None:
     controller, _grid, _validation, _diff, _nav, _export = _make(qtbot, auto_validate=True)
     controller.open("/data/people.csv")  # fake validation -> one WARNING issue
     qtbot.waitUntil(lambda: controller._quality_view.value_of("total_issues") == "1", timeout=5000)
@@ -363,7 +436,7 @@ def test_quality_dashboard_updates_after_validate(qtbot) -> None:
     assert controller._quality_view.ready_text() == "— No target system"  # no template
 
 
-def test_quality_dashboard_after_prepare(qtbot, tmp_path) -> None:
+def test_quality_dashboard_after_prepare(qtbot: QtBot, tmp_path: Path) -> None:
     from tests.fakes.fake_dataset import FakeDataset
 
     controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
@@ -374,7 +447,7 @@ def test_quality_dashboard_after_prepare(qtbot, tmp_path) -> None:
     assert "Ready for import" in controller._quality_view.ready_text()  # Email mapped, no blockers
 
 
-def test_quality_dashboard_after_dedup(qtbot, tmp_path) -> None:
+def test_quality_dashboard_after_dedup(qtbot: QtBot, tmp_path: Path) -> None:
     from tests.fakes.fake_dataset import FakeDataset
 
     controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
@@ -384,7 +457,7 @@ def test_quality_dashboard_after_dedup(qtbot, tmp_path) -> None:
     qtbot.waitUntil(lambda: controller._quality_view.value_of("duplicates") == "1", timeout=5000)
 
 
-def test_fix_all_no_fixer_is_graceful(qtbot) -> None:
+def test_fix_all_no_fixer_is_graceful(qtbot: QtBot) -> None:
     controller, _grid, _validation, _diff, _nav, _export = _make(qtbot, auto_validate=False)
     controller._dataset = _FakeDataset()
     from importdoctor.application.services.fix_service import FixService
@@ -399,7 +472,7 @@ def test_fix_all_no_fixer_is_graceful(qtbot) -> None:
     assert "No auto-fixable" in blocker.args[0]
 
 
-def test_detect_and_remove_duplicates_end_to_end(qtbot, tmp_path) -> None:
+def test_detect_and_remove_duplicates_end_to_end(qtbot: QtBot, tmp_path: Path) -> None:
     # Real dataset with an exact-duplicate row + real DuplicateService/FixService.
     from importdoctor.application.services.fix_service import FixService
     from importdoctor.application.services.import_service import ImportService
@@ -419,7 +492,7 @@ def test_detect_and_remove_duplicates_end_to_end(qtbot, tmp_path) -> None:
     with qtbot.waitSignal(controller.statusChanged, timeout=5000):
         controller.detect_duplicates()
     qtbot.waitUntil(lambda: controller._dupe_report is not None, timeout=5000)
-    assert controller._dupe_report.stats.duplicate_rows == 1
+    assert _dupe_report(controller).stats.duplicate_rows == 1
     assert dataset.n_rows() == 3
 
     # Remove all duplicates -> the duplicate row is gone (reversibly).
@@ -433,7 +506,9 @@ def test_detect_and_remove_duplicates_end_to_end(qtbot, tmp_path) -> None:
     qtbot.waitUntil(lambda: dataset.n_rows() == 3, timeout=5000)
 
 
-def test_export_report_writes_file_end_to_end(qtbot, tmp_path, monkeypatch) -> None:
+def test_export_report_writes_file_end_to_end(
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from pathlib import Path
 
     from PySide6.QtWidgets import QMessageBox
@@ -462,14 +537,14 @@ def test_export_report_writes_file_end_to_end(qtbot, tmp_path, monkeypatch) -> N
     assert "people.csv" in text
 
 
-def test_export_report_without_dataset_is_guarded(qtbot) -> None:
+def test_export_report_without_dataset_is_guarded(qtbot: QtBot) -> None:
     controller, _grid, _validation, _diff, _nav, _export = _make(qtbot, auto_validate=False)
     with qtbot.waitSignal(controller.statusChanged, timeout=1000) as blocker:
         controller.prompt_export_report()  # no dataset -> guarded message, no dialog
     assert "Open a file" in blocker.args[0]
 
 
-def test_save_session_writes_iddoc_and_records_recent(qtbot, tmp_path) -> None:
+def test_save_session_writes_iddoc_and_records_recent(qtbot: QtBot, tmp_path: Path) -> None:
     from importdoctor.application.services.import_service import ImportService
     from importdoctor.infrastructure.dataset.arrow_dataset import ArrowDatasetFactory
     from importdoctor.infrastructure.registry import build_default_registry
@@ -494,7 +569,7 @@ def test_save_session_writes_iddoc_and_records_recent(qtbot, tmp_path) -> None:
     assert str(src) in {ref.path for ref in controller._sessions.recent()}
 
 
-def test_save_then_restore_round_trip_via_controller(qtbot, tmp_path) -> None:
+def test_save_then_restore_round_trip_via_controller(qtbot: QtBot, tmp_path: Path) -> None:
     from importdoctor.application.services.import_service import ImportService
     from importdoctor.infrastructure.dataset.arrow_dataset import ArrowDatasetFactory
     from importdoctor.infrastructure.registry import build_default_registry
@@ -516,8 +591,10 @@ def test_save_then_restore_round_trip_via_controller(qtbot, tmp_path) -> None:
     from importdoctor.domain.models.issue import Location, LocationScope
 
     controller._fix_service = FixService(parse.dataset, registry)
-    controller._fix_service.apply(
-        controller._fix_service.bulk_fix(
+    fix_service = controller._fix_service
+    assert fix_service is not None
+    fix_service.apply(
+        fix_service.bulk_fix(
             "whitespace.trim",
             [
                 Issue(
@@ -545,7 +622,7 @@ def test_save_then_restore_round_trip_via_controller(qtbot, tmp_path) -> None:
     assert "data" in nav
 
 
-def test_open_session_handles_corrupt_file(qtbot, tmp_path) -> None:
+def test_open_session_handles_corrupt_file(qtbot: QtBot, tmp_path: Path) -> None:
     controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
     bad = tmp_path / "broken.iddoc"
     bad.write_text("not json", encoding="utf-8")
@@ -553,14 +630,18 @@ def test_open_session_handles_corrupt_file(qtbot, tmp_path) -> None:
         controller.open_session(str(bad))  # corrupt -> error surfaced, no crash
 
 
-def test_save_session_without_dataset_is_guarded(qtbot, tmp_path) -> None:
+def test_save_session_without_dataset_is_guarded(qtbot: QtBot, tmp_path: Path) -> None:
     controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
     with qtbot.waitSignal(controller.statusChanged, timeout=1000) as blocker:
         controller.prompt_save_session()
     assert "Open a file" in blocker.args[0]
 
 
-def _open_real_file_into_controller(controller, tmp_path, content='name\n"alice "\nbob\n'):
+def _open_real_file_into_controller(
+    controller: WorkspaceController,
+    tmp_path: Path,
+    content: str = 'name\n"alice "\nbob\n',
+) -> tuple[Path, Dataset, InMemoryRuleRegistry]:
     """Load a real parsed dataset + fix service into the controller (bypassing the worker)."""
     from importdoctor.application.services.fix_service import FixService
     from importdoctor.application.services.import_service import ImportService
@@ -579,7 +660,7 @@ def _open_real_file_into_controller(controller, tmp_path, content='name\n"alice 
     return src, parse.dataset, registry
 
 
-def test_checkpoint_writes_recoverable_snapshot(qtbot, tmp_path) -> None:
+def test_checkpoint_writes_recoverable_snapshot(qtbot: QtBot, tmp_path: Path) -> None:
     controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
     _open_real_file_into_controller(controller, tmp_path)
     controller._begin_recovery()  # baseline snapshot
@@ -588,8 +669,10 @@ def test_checkpoint_writes_recoverable_snapshot(qtbot, tmp_path) -> None:
     # commit a fix + checkpoint -> the snapshot reflects the edit
     from importdoctor.domain.models.issue import Location, LocationScope
 
-    controller._fix_service.apply(
-        controller._fix_service.bulk_fix(
+    fix_service = controller._fix_service
+    assert fix_service is not None
+    fix_service.apply(
+        fix_service.bulk_fix(
             "whitespace.trim",
             [
                 Issue(
@@ -607,7 +690,7 @@ def test_checkpoint_writes_recoverable_snapshot(qtbot, tmp_path) -> None:
     assert any(e.new_value == "alice" for e in snapshot.fix_journal)  # edit captured in snapshot
 
 
-def test_finish_recovery_clears_artifacts(qtbot, tmp_path) -> None:
+def test_finish_recovery_clears_artifacts(qtbot: QtBot, tmp_path: Path) -> None:
     controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
     _open_real_file_into_controller(controller, tmp_path)
     controller._begin_recovery()
@@ -616,7 +699,9 @@ def test_finish_recovery_clears_artifacts(qtbot, tmp_path) -> None:
     assert controller._sessions.has_recovery() is False  # clean exit dropped the snapshot
 
 
-def test_offer_recovery_declined_discards(qtbot, tmp_path, monkeypatch) -> None:
+def test_offer_recovery_declined_discards(
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
     from importdoctor.application.services.recovery_service import RecoveryStatus
 
@@ -637,7 +722,9 @@ def test_offer_recovery_declined_discards(qtbot, tmp_path, monkeypatch) -> None:
     assert controller._sessions.has_recovery() is False  # declined -> artifacts cleared
 
 
-def test_offer_recovery_accepted_restores(qtbot, tmp_path, monkeypatch) -> None:
+def test_offer_recovery_accepted_restores(
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
     from importdoctor.application.services.recovery_service import RecoveryStatus
 
@@ -649,8 +736,10 @@ def test_offer_recovery_accepted_restores(qtbot, tmp_path, monkeypatch) -> None:
     # commit + checkpoint so there is recovered work
     from importdoctor.domain.models.issue import Location, LocationScope
 
-    controller._fix_service.apply(
-        controller._fix_service.bulk_fix(
+    fix_service = controller._fix_service
+    assert fix_service is not None
+    fix_service.apply(
+        fix_service.bulk_fix(
             "whitespace.trim",
             [
                 Issue(
@@ -671,11 +760,12 @@ def test_offer_recovery_accepted_restores(qtbot, tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(FixPreviewDialog, "exec", lambda self: QDialog.DialogCode.Accepted)
     result = controller._recovery.restore(status, verify_source=False)
     controller._on_recovery_restored(status, result)
+    assert controller._dataset is not None
     assert controller._dataset.get(0, "name") == "alice"  # recovered edit present
     assert "data" in nav
 
 
-def test_prepare_for_template_shows_readiness(qtbot, tmp_path) -> None:
+def test_prepare_for_template_shows_readiness(qtbot: QtBot, tmp_path: Path) -> None:
     from tests.fakes.fake_dataset import FakeDataset
 
     controller, _grid, validation, _diff, nav, _export = _make(
@@ -693,7 +783,7 @@ def test_prepare_for_template_shows_readiness(qtbot, tmp_path) -> None:
     assert validation._readiness.isVisibleTo(validation) is True
 
 
-def test_prepare_for_template_flags_blockers(qtbot, tmp_path) -> None:
+def test_prepare_for_template_flags_blockers(qtbot: QtBot, tmp_path: Path) -> None:
     from tests.fakes.fake_dataset import FakeDataset
 
     controller, _grid, validation, _diff, _nav, _export = _make(
@@ -706,14 +796,14 @@ def test_prepare_for_template_flags_blockers(qtbot, tmp_path) -> None:
     assert "Email" in validation._readiness.text()
 
 
-def test_prepare_without_dataset_is_guarded(qtbot, tmp_path) -> None:
+def test_prepare_without_dataset_is_guarded(qtbot: QtBot, tmp_path: Path) -> None:
     controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
     with qtbot.waitSignal(controller.statusChanged, timeout=1000) as blocker:
         controller.prompt_choose_template()  # no dataset -> guarded, no dialog
     assert "Open a file" in blocker.args[0]
 
 
-def test_open_mapping_editor_populates_and_navigates(qtbot, tmp_path) -> None:
+def test_open_mapping_editor_populates_and_navigates(qtbot: QtBot, tmp_path: Path) -> None:
     from tests.fakes.fake_dataset import FakeDataset
 
     controller, _grid, _validation, _diff, nav, _export = _make(
@@ -728,7 +818,7 @@ def test_open_mapping_editor_populates_and_navigates(qtbot, tmp_path) -> None:
     assert controller._mapping_view.current_mapping().incoming_for("Email") == "E-Mail Address"
 
 
-def test_editing_mapping_revalidates(qtbot, tmp_path) -> None:
+def test_editing_mapping_revalidates(qtbot: QtBot, tmp_path: Path) -> None:
     from tests.fakes.fake_dataset import FakeDataset
 
     controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
@@ -739,11 +829,14 @@ def test_editing_mapping_revalidates(qtbot, tmp_path) -> None:
     # unmap the required Email column -> revalidation reports it missing
     with qtbot.waitSignal(controller.statusChanged, timeout=5000) as blocker:
         controller._mapping_view.set_source("Email", None)
+    assert controller._mapping is not None
     assert controller._mapping.incoming_for("Email") is None
     assert "⚠️" in blocker.args[0] and "Email" in blocker.args[0]
 
 
-def test_fix_all_normalizes_in_template_context(qtbot, tmp_path, monkeypatch) -> None:
+def test_fix_all_normalizes_in_template_context(
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
     from tests.fakes.fake_dataset import FakeDataset
 
@@ -758,10 +851,17 @@ def test_fix_all_normalizes_in_template_context(qtbot, tmp_path, monkeypatch) ->
         controller.prepare_for_template("hubspot.contacts")
     assert any(i.rule_id == "normalize.email" for i in controller._issues)  # suggested
     controller.fix_all()  # applies the registered normalize.email fixer
-    qtbot.waitUntil(lambda: controller._dataset.get(0, "Email") == "a@b.com", timeout=5000)
+    qtbot.waitUntil(
+        lambda: (
+            controller._dataset is not None and controller._dataset.get(0, "Email") == "a@b.com"
+        ),
+        timeout=5000,
+    )
 
 
-def test_normalize_headers_applied_on_export(qtbot, tmp_path, monkeypatch) -> None:
+def test_normalize_headers_applied_on_export(
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from pathlib import Path
 
     from PySide6.QtWidgets import QMessageBox
@@ -786,14 +886,16 @@ def test_normalize_headers_applied_on_export(qtbot, tmp_path, monkeypatch) -> No
     assert "first_name" not in header
 
 
-def test_open_mapping_without_template_is_guarded(qtbot, tmp_path) -> None:
+def test_open_mapping_without_template_is_guarded(qtbot: QtBot, tmp_path: Path) -> None:
     controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
     with qtbot.waitSignal(controller.statusChanged, timeout=1000) as blocker:
         controller.open_mapping_editor()  # no template prepared yet
     assert "Prepare for a system" in blocker.args[0]
 
 
-def test_export_applies_mapping_renames_headers(qtbot, tmp_path, monkeypatch) -> None:
+def test_export_applies_mapping_renames_headers(
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from pathlib import Path
 
     from PySide6.QtWidgets import QMessageBox
@@ -823,7 +925,7 @@ def test_export_applies_mapping_renames_headers(qtbot, tmp_path, monkeypatch) ->
     assert "Junk" not in header  # unmapped source column excluded
 
 
-def test_prepare_unknown_template_is_graceful(qtbot, tmp_path) -> None:
+def test_prepare_unknown_template_is_graceful(qtbot: QtBot, tmp_path: Path) -> None:
     from tests.fakes.fake_dataset import FakeDataset
 
     controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
@@ -833,14 +935,14 @@ def test_prepare_unknown_template_is_graceful(qtbot, tmp_path) -> None:
     assert "Unknown template" in blocker.args[0]
 
 
-def test_rule_manager_populated_on_start(qtbot, tmp_path) -> None:
+def test_rule_manager_populated_on_start(qtbot: QtBot, tmp_path: Path) -> None:
     controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
     rule_view = controller._rule_manager
     assert "whitespace.trim" in rule_view.enabled_ids()  # default-on rules start ticked
     assert rule_view._tree.topLevelItemCount() >= 3  # rules listed
 
 
-def test_disabling_a_rule_persists_and_filters_validation(qtbot, tmp_path) -> None:
+def test_disabling_a_rule_persists_and_filters_validation(qtbot: QtBot, tmp_path: Path) -> None:
     controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
     controller._rule_manager.set_rule_enabled("whitespace.trim", False)
     with qtbot.waitSignal(controller.statusChanged, timeout=2000) as blocker:
@@ -850,7 +952,7 @@ def test_disabling_a_rule_persists_and_filters_validation(qtbot, tmp_path) -> No
     assert "whitespace.trim" not in controller._rule_config.enabled_rule_ids()
 
 
-def test_reset_rule_settings_restores_defaults(qtbot, tmp_path) -> None:
+def test_reset_rule_settings_restores_defaults(qtbot: QtBot, tmp_path: Path) -> None:
     controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
     controller._rule_manager.set_rule_enabled("whitespace.trim", False)
     controller.save_rule_settings()
@@ -860,7 +962,7 @@ def test_reset_rule_settings_restores_defaults(qtbot, tmp_path) -> None:
     assert "whitespace.trim" in controller._rule_manager.enabled_ids()
 
 
-def test_required_columns_param_flows_into_validation(qtbot, tmp_path) -> None:
+def test_required_columns_param_flows_into_validation(qtbot: QtBot, tmp_path: Path) -> None:
     # Configure required_columns via the Rule Manager, then a real validation flags the blank.
     from importdoctor.application.services.import_service import ImportService
     from importdoctor.application.services.validation_service import ValidationService
@@ -887,7 +989,7 @@ def test_required_columns_param_flows_into_validation(qtbot, tmp_path) -> None:
 
 
 def test_open_with_known_path_does_not_stop_for_import_options(
-    qtbot, tmp_path, monkeypatch
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Drag-and-drop and recent files open straight away, using detected settings.
 
@@ -897,11 +999,12 @@ def test_open_with_known_path_does_not_stop_for_import_options(
     from importdoctor.ui.dialogs import import_options_dialog
 
     shown: list[str] = []
-    monkeypatch.setattr(
-        import_options_dialog.ImportOptionsDialog,
-        "exec",
-        lambda self: shown.append(self.path) or 0,
-    )
+
+    def record_and_cancel(self: import_options_dialog.ImportOptionsDialog) -> int:
+        shown.append(self.path)
+        return 0
+
+    monkeypatch.setattr(import_options_dialog.ImportOptionsDialog, "exec", record_and_cancel)
     controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
     source = tmp_path / "people.csv"
     source.write_text("name,email\nAda,a@b.com\n", encoding="utf-8")
@@ -914,7 +1017,9 @@ def test_open_with_known_path_does_not_stop_for_import_options(
     assert shown == []  # no dialog stood between the user and their data
 
 
-def test_reopen_with_options_is_the_escape_hatch(qtbot, tmp_path, monkeypatch) -> None:
+def test_reopen_with_options_is_the_escape_hatch(
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Detection can be wrong; File -> Reopen with import options... re-reads by hand."""
     from importdoctor.domain.models.session import ParseOptions
     from importdoctor.ui.dialogs import import_options_dialog
@@ -928,7 +1033,7 @@ def test_reopen_with_options_is_the_escape_hatch(qtbot, tmp_path, monkeypatch) -
     controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
     controller._source_path = str(tmp_path / "people.csv")
 
-    reopened: list[tuple[str, object]] = []
+    reopened: list[tuple[str, ParseOptions | None]] = []
     monkeypatch.setattr(
         controller, "open", lambda path, options=None: reopened.append((path, options))
     )
@@ -937,11 +1042,12 @@ def test_reopen_with_options_is_the_escape_hatch(qtbot, tmp_path, monkeypatch) -
     assert len(reopened) == 1
     path, options = reopened[0]
     assert path == str(tmp_path / "people.csv")
+    assert options is not None
     assert options.encoding == "cp1252" and options.delimiter == ";"
 
 
 def test_export_over_existing_file_honours_the_save_dialog_answer(
-    qtbot, tmp_path, monkeypatch
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Confirming 'Replace' in the save dialog must actually replace the file.
 
@@ -974,7 +1080,7 @@ def test_export_over_existing_file_honours_the_save_dialog_answer(
 
 
 def test_export_asks_before_replacing_a_file_the_save_dialog_never_named(
-    qtbot, tmp_path, monkeypatch
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Picking a format can move the destination; consent does not transfer to that file."""
     from PySide6.QtWidgets import QFileDialog, QMessageBox
@@ -996,11 +1102,14 @@ def test_export_asks_before_replacing_a_file_the_save_dialog_never_named(
         lambda self: ExportOptions(format_id="json"),
     )
     asked: list[str] = []
-    monkeypatch.setattr(
-        QMessageBox,
-        "question",
-        lambda *a, **k: asked.append(a[2]) or QMessageBox.StandardButton.No,
-    )
+
+    def record_and_decline(
+        parent: QWidget | None, title: str, text: str, *a: object, **k: object
+    ) -> QMessageBox.StandardButton:
+        asked.append(text)
+        return QMessageBox.StandardButton.No
+
+    monkeypatch.setattr(QMessageBox, "question", record_and_decline)
 
     controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
     controller._dataset = FakeDataset(["name"], [["Ada"]])
@@ -1075,7 +1184,7 @@ def test_readiness_banner_names_unmapped_required_fields() -> None:
     assert "data error" not in banner  # there are none, so do not invent a count
 
 
-def test_no_duplicates_message_says_what_was_compared(qtbot, tmp_path) -> None:
+def test_no_duplicates_message_says_what_was_compared(qtbot: QtBot, tmp_path: Path) -> None:
     """ "Found 0 duplicate row(s)" reads as "this data is clean".
 
     The scan compares every column, so two records for the same person differing only in an id
@@ -1097,7 +1206,7 @@ def test_no_duplicates_message_says_what_was_compared(qtbot, tmp_path) -> None:
     assert "Found 0" not in message
 
 
-def test_duplicates_can_be_matched_on_chosen_columns(qtbot, tmp_path) -> None:
+def test_duplicates_can_be_matched_on_chosen_columns(qtbot: QtBot, tmp_path: Path) -> None:
     """The duplicate a CRM actually has: same person, different system id.
 
     Comparing every column finds nothing, which is why this had to become a choice.
@@ -1116,17 +1225,17 @@ def test_duplicates_can_be_matched_on_chosen_columns(qtbot, tmp_path) -> None:
 
     controller.detect_duplicates()  # every column: the ids differ, so nothing matches
     qtbot.waitUntil(lambda: controller._dupe_report is not None, timeout=10000)
-    assert controller._dupe_report.stats.group_count == 0
+    assert _dupe_report(controller).stats.group_count == 0
 
     controller._dupe_report = None
     controller.detect_duplicates(["contact_email"])  # the key that actually identifies them
     qtbot.waitUntil(lambda: controller._dupe_report is not None, timeout=10000)
     # Case is normalised by the detector, so the two Acme rows are one group.
-    assert controller._dupe_report.stats.group_count == 1
-    assert controller._dupe_report.stats.duplicate_rows == 1
+    assert _dupe_report(controller).stats.group_count == 1
+    assert _dupe_report(controller).stats.duplicate_rows == 1
 
 
-def test_duplicate_status_names_the_columns_it_matched_on(qtbot, tmp_path) -> None:
+def test_duplicate_status_names_the_columns_it_matched_on(qtbot: QtBot, tmp_path: Path) -> None:
     from tests.fakes.fake_dataset import FakeDataset
 
     controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
@@ -1144,14 +1253,16 @@ def test_duplicate_status_names_the_columns_it_matched_on(qtbot, tmp_path) -> No
     assert "matched on every column" in messages[-1]
 
 
-def test_find_duplicates_without_a_file_is_guarded(qtbot, tmp_path) -> None:
+def test_find_duplicates_without_a_file_is_guarded(qtbot: QtBot, tmp_path: Path) -> None:
     controller, *_ = _make(qtbot, auto_validate=False, tmp_path=tmp_path)
     with qtbot.waitSignal(controller.statusChanged, timeout=2000) as blocker:
         controller.prompt_find_duplicates()
     assert "Open a file" in blocker.args[0]
 
 
-def test_reader_findings_reach_the_user(qtbot, tmp_path, monkeypatch) -> None:
+def test_reader_findings_reach_the_user(
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """ParseResult.issues had no consumers at all.
 
     The parser built diagnostics for merged rows and skipped lines, and nothing ever read them,
@@ -1174,7 +1285,7 @@ def test_reader_findings_reach_the_user(qtbot, tmp_path, monkeypatch) -> None:
         "This file ends inside a quoted value.",
         Location(LocationScope.DATASET),
     )
-    parse_result = dataclass_replace(parse_result, issues=(reader_finding,))
+    parse_result = dataclass_replace(parse_result, issues=[reader_finding])
     controller._on_parsed(parse_result)
 
     assert warned, "an ERROR from the reader must be put in front of the user"
@@ -1182,7 +1293,9 @@ def test_reader_findings_reach_the_user(qtbot, tmp_path, monkeypatch) -> None:
     assert reader_finding in controller._parse_issues
 
 
-def test_reader_findings_survive_revalidation(qtbot, tmp_path, monkeypatch) -> None:
+def test_reader_findings_survive_revalidation(
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A re-run of the rules must not quietly drop what the reader said about the file."""
     from PySide6.QtWidgets import QMessageBox
 
@@ -1196,7 +1309,7 @@ def test_reader_findings_survive_revalidation(qtbot, tmp_path, monkeypatch) -> N
         "Rows are missing.",
         Location(LocationScope.DATASET),
     )
-    controller._on_parsed(dataclass_replace(_fake_parse_result(3), issues=(reader_finding,)))
+    controller._on_parsed(dataclass_replace(_fake_parse_result(3), issues=[reader_finding]))
 
     controller.validate()
     qtbot.waitUntil(lambda: controller._validation_report is not None, timeout=10000)

@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtWidgets import QWidget
+from pytestqt.qtbot import QtBot
 
 from importdoctor.infrastructure.persistence.config_store import FileConfigStore
 from importdoctor.ui.app.command_router import CommandRegistry
@@ -15,7 +16,7 @@ def _cmd(cid: str, seq: str, calls: list[str]) -> Command:
     return Command(cid, cid.title(), seq, lambda: calls.append(cid))
 
 
-def test_shortcut_registers_and_uses_default(qtbot) -> None:
+def test_shortcut_registers_and_uses_default(qtbot: QtBot) -> None:
     host = QWidget()
     qtbot.addWidget(host)
     mgr = ShortcutManager(host)
@@ -25,7 +26,7 @@ def test_shortcut_registers_and_uses_default(qtbot) -> None:
     assert [c.command_id for c in mgr.commands()] == ["save"]
 
 
-def test_shortcut_rebind_persists(qtbot, tmp_path: Path) -> None:
+def test_shortcut_rebind_persists(qtbot: QtBot, tmp_path: Path) -> None:
     host = QWidget()
     qtbot.addWidget(host)
     store = FileConfigStore(tmp_path / "config.json")
@@ -39,7 +40,7 @@ def test_shortcut_rebind_persists(qtbot, tmp_path: Path) -> None:
     assert mgr2.binding("open") == "Ctrl+Shift+O"
 
 
-def test_shortcut_rebind_unknown_raises(qtbot) -> None:
+def test_shortcut_rebind_unknown_raises(qtbot: QtBot) -> None:
     host = QWidget()
     qtbot.addWidget(host)
     mgr = ShortcutManager(host)
@@ -49,7 +50,7 @@ def test_shortcut_rebind_unknown_raises(qtbot) -> None:
         mgr.rebind("missing", "Ctrl+X")
 
 
-def test_shortcut_activation_runs_handler(qtbot) -> None:
+def test_shortcut_activation_runs_handler(qtbot: QtBot) -> None:
     host = QWidget()
     qtbot.addWidget(host)
     host.show()
@@ -60,7 +61,7 @@ def test_shortcut_activation_runs_handler(qtbot) -> None:
     assert calls == ["go"]
 
 
-def test_command_registry_runs_and_orders(qtbot) -> None:
+def test_command_registry_runs_and_orders(qtbot: QtBot) -> None:
     registry = CommandRegistry()
     calls: list[str] = []
     registry.register(_cmd("zeta", "Ctrl+Z", calls))
@@ -71,7 +72,7 @@ def test_command_registry_runs_and_orders(qtbot) -> None:
     assert registry.run("nope") is False
 
 
-def test_command_registry_run_emits(qtbot) -> None:
+def test_command_registry_run_emits(qtbot: QtBot) -> None:
     registry = CommandRegistry()
     registry.register(_cmd("x", "Ctrl+X", []))
     with qtbot.waitSignal(registry.commandRun, timeout=1000) as blocker:

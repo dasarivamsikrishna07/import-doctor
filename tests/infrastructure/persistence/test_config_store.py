@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
+
+import pytest
 
 from importdoctor.infrastructure.persistence.config_store import (
     FileConfigStore,
@@ -128,15 +131,13 @@ def test_new_install_id_is_unique() -> None:
     assert new_install_id() != new_install_id()
 
 
-def test_sync_failure_removes_temp(tmp_path: Path, monkeypatch) -> None:
-    import importdoctor.infrastructure.persistence.config_store as mod
-
+def test_sync_failure_removes_temp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     store = FileConfigStore(tmp_path / "config.json")
 
     def boom(_src: object, _dst: object) -> None:
         raise OSError("disk full")
 
-    monkeypatch.setattr(mod.os, "replace", boom)
+    monkeypatch.setattr(os, "replace", boom)
     try:
         store.set("k", "v")
     except OSError:

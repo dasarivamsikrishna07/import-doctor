@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 
 from importdoctor.infrastructure.crypto.signing import generate_keypair, sign_bytes
 from importdoctor.infrastructure.update.update_checker import UpdateChecker, is_newer
@@ -25,7 +26,7 @@ def _manifest(version: str = "1.2.0") -> bytes:
     ).encode("utf-8")
 
 
-def _fetch_factory(manifest: bytes, signature: str):
+def _fetch_factory(manifest: bytes, signature: str) -> Callable[[str], bytes]:
     def fetch(url: str) -> bytes:
         return signature.encode("ascii") if url.endswith(".sig") else manifest
 
@@ -46,7 +47,9 @@ def test_check_returns_update_when_newer() -> None:
     info = checker.check("1.1.0")
     assert info is not None
     assert info.version == "1.2.0"
-    assert info.artifact_for("win-x64").url == "https://x/setup.exe"
+    artifact = info.artifact_for("win-x64")
+    assert artifact is not None
+    assert artifact.url == "https://x/setup.exe"
     assert info.artifact_for("macos") is None
 
 
@@ -97,7 +100,7 @@ def test_malformed_manifest_returns_none() -> None:
     assert checker.check("1.0.0") is None
 
 
-def _signed_checker(manifest: bytes):
+def _signed_checker(manifest: bytes) -> UpdateChecker:
     priv, pub = generate_keypair()
     return UpdateChecker(pub, _URL, fetch=_fetch_factory(manifest, sign_bytes(manifest, priv)))
 

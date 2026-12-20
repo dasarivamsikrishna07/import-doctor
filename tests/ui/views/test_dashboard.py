@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pytestqt.qtbot import QtBot
+
 from importdoctor.domain.models.session import SourceRef
 from importdoctor.ui.views.dashboard_view import DashboardView
 
@@ -10,7 +12,7 @@ def _ref(path: str, name: str) -> SourceRef:
     return SourceRef(path=path, size_bytes=10, mtime=0.0, format="csv", display_name=name)
 
 
-def test_set_recent_populates_list(qtbot) -> None:
+def test_set_recent_populates_list(qtbot: QtBot) -> None:
     view = DashboardView()
     qtbot.addWidget(view)
     view.set_recent([_ref("/data/a.csv", "a.csv"), _ref("/data/b.csv", "b.csv")])
@@ -18,7 +20,7 @@ def test_set_recent_populates_list(qtbot) -> None:
     assert view._recent.item(0).text() == "a.csv"
 
 
-def test_set_recent_replaces_previous(qtbot) -> None:
+def test_set_recent_replaces_previous(qtbot: QtBot) -> None:
     view = DashboardView()
     qtbot.addWidget(view)
     view.set_recent([_ref("/data/a.csv", "a.csv")])
@@ -27,14 +29,14 @@ def test_set_recent_replaces_previous(qtbot) -> None:
     assert view._recent.item(0).text() == "b.csv"
 
 
-def test_open_button_emits_signal(qtbot) -> None:
+def test_open_button_emits_signal(qtbot: QtBot) -> None:
     view = DashboardView()
     qtbot.addWidget(view)
     with qtbot.waitSignal(view.openFileRequested, timeout=1000):
         view._open_button.click()
 
 
-def test_there_is_one_way_to_open_a_file(qtbot) -> None:
+def test_there_is_one_way_to_open_a_file(qtbot: QtBot) -> None:
     """The dashboard used to carry an "Import data..." button wired to the same action.
 
     Two differently-named controls doing exactly the same thing is a question the user has to
@@ -50,7 +52,7 @@ def test_there_is_one_way_to_open_a_file(qtbot) -> None:
     assert labels == ["Open a file…"]
 
 
-def test_recent_activation_emits_path(qtbot) -> None:
+def test_recent_activation_emits_path(qtbot: QtBot) -> None:
     view = DashboardView()
     qtbot.addWidget(view)
     view.set_recent([_ref("/data/a.csv", "a.csv")])
@@ -59,7 +61,7 @@ def test_recent_activation_emits_path(qtbot) -> None:
     assert blocker.args == ["/data/a.csv"]
 
 
-def test_set_health_updates_panel(qtbot) -> None:
+def test_set_health_updates_panel(qtbot: QtBot) -> None:
     view = DashboardView()
     qtbot.addWidget(view)
     view.set_health(None)  # empty state should not raise

@@ -6,7 +6,7 @@ import pytest
 
 from importdoctor.domain.models.column import ColumnType
 from importdoctor.domain.models.issue import Issue
-from importdoctor.domain.rules.base import CellUnit, RowUnit, RuleContext
+from importdoctor.domain.rules.base import CellUnit, RowUnit, Rule, RuleContext
 from importdoctor.domain.rules.constraints import (
     EnumRule,
     LengthRule,
@@ -15,13 +15,14 @@ from importdoctor.domain.rules.constraints import (
     RequiredRule,
     TypeRule,
 )
+from importdoctor.domain.types import CellValue
 from tests.fakes.fake_dataset import FakeDataset
 
 _CTX = RuleContext(dataset=FakeDataset(["a"], [["x"]]))
 
 
-def _run(rule: object, value: object, column: str = "a") -> list[Issue]:
-    return list(rule.evaluate(CellUnit(0, column, value), _CTX))  # type: ignore[attr-defined]
+def _run(rule: Rule, value: CellValue, column: str = "a") -> list[Issue]:
+    return list(rule.evaluate(CellUnit(0, column, value), _CTX))
 
 
 def test_required_rule() -> None:

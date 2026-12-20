@@ -8,14 +8,18 @@ imported guarantees headless creation.
 from __future__ import annotations
 
 import os
+from typing import TYPE_CHECKING
 
 import pytest
+
+if TYPE_CHECKING:
+    from importdoctor.ui.app.application import ImportDoctorApp
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 
 @pytest.fixture(scope="session")
-def qapp_cls():
+def qapp_cls() -> type[ImportDoctorApp]:
     """Use the real ImportDoctorApp as the test QApplication (exercises theme bootstrap)."""
     from importdoctor.ui.app.application import ImportDoctorApp
 

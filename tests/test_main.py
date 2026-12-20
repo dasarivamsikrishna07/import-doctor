@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path, PureWindowsPath
 
+import pytest
+
 from importdoctor.application.services.export_service import ExportService
 from importdoctor.domain.models.export import ExportOptions
 from importdoctor.main import build_services, default_data_dir, default_log_dir
@@ -59,8 +61,10 @@ def test_default_dirs_are_absolute() -> None:
     assert default_log_dir().name == "logs"
 
 
-def test_windows_uses_the_appdata_tree_not_a_unix_dot_directory(monkeypatch) -> None:
-    """XDG paths on Windows put data in ~/.local, outside the tree IT backs up.
+def test_windows_uses_the_appdata_tree_not_a_unix_dot_directory(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    r"""XDG paths on Windows put data in ~/.local, outside the tree IT backs up.
 
     The documented log location was %LOCALAPPDATA%\ImportDoctor\logs, so a support engineer
     following the manual would not have found a customer's log file.
@@ -78,7 +82,7 @@ def test_windows_uses_the_appdata_tree_not_a_unix_dot_directory(monkeypatch) -> 
     assert PureWindowsPath(default_log_dir()) == expected / "logs"
 
 
-def test_macos_uses_library_paths(monkeypatch) -> None:
+def test_macos_uses_library_paths(monkeypatch: pytest.MonkeyPatch) -> None:
     import sys as _sys
 
     from importdoctor.main import default_data_dir, default_log_dir
@@ -88,7 +92,7 @@ def test_macos_uses_library_paths(monkeypatch) -> None:
     assert default_log_dir().parts[-3:] == ("Library", "Logs", "ImportDoctor")
 
 
-def test_linux_keeps_xdg(monkeypatch, tmp_path) -> None:
+def test_linux_keeps_xdg(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     import sys as _sys
 
     from importdoctor.main import default_data_dir, default_log_dir

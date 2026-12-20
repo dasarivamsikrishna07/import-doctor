@@ -25,7 +25,7 @@ def _issue(col: str) -> Issue:
         ("normalize.whitespace_internal", "a   b", "a b"),
     ],
 )
-def test_fixer_proposes_normalized_value(rule_id, value, expected) -> None:
+def test_fixer_proposes_normalized_value(rule_id: str, value: str, expected: str) -> None:
     fixer = build_default_registry().fixer_for(rule_id)
     assert fixer is not None
     ds = FakeDataset(["c"], [[value]])
@@ -37,6 +37,7 @@ def test_fixer_proposes_normalized_value(rule_id, value, expected) -> None:
 
 def test_fixer_abstains_on_clean_value() -> None:
     fixer = build_default_registry().fixer_for("normalize.email")
+    assert fixer is not None
     ds = FakeDataset(["c"], [["already@clean.com"]])
     assert fixer.propose(_issue("c"), ds) is None
     assert fixer.can_fix(_issue("c"), ds) is False
@@ -44,12 +45,14 @@ def test_fixer_abstains_on_clean_value() -> None:
 
 def test_fixer_abstains_on_ambiguous_date() -> None:
     fixer = build_default_registry().fixer_for("normalize.date")
+    assert fixer is not None
     ds = FakeDataset(["c"], [["01/02/2024"]])  # month/day ambiguous
     assert fixer.propose(_issue("c"), ds) is None
 
 
 def test_fixer_can_fix_true_and_non_cell_issue() -> None:
     fixer = build_default_registry().fixer_for("normalize.email")
+    assert fixer is not None
     ds = FakeDataset(["c"], [["A@B.COM"]])
     assert fixer.can_fix(_issue("c"), ds) is True  # dirty -> fixable
     dataset_issue = Issue("x", Severity.WARNING, "m", Location(LocationScope.DATASET))

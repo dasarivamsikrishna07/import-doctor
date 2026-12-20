@@ -3,34 +3,22 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
+from pytestqt.qtbot import QtBot
 
 from importdoctor.domain.models.fix import CellEdit, Changeset, FixType
 from importdoctor.domain.models.issue import CellRef
 from importdoctor.ui.models.dataset_table_model import DatasetTableModel
 from importdoctor.ui.models.diff_table_model import DiffTableModel, FixTypeRole
 from importdoctor.ui.themes.tokens import Theme  # noqa: F401 - ensures ui import graph is healthy
+from tests.fakes.fake_dataset import FakeDataset
 
 
-class _FakeDataset:
+class _FakeDataset(FakeDataset):
     def __init__(self) -> None:
-        from importdoctor.domain.models.column import ColumnSpec
-
-        self._cols = (ColumnSpec(name="name", index=0), ColumnSpec(name="age", index=1))
-        self._rows = [["alice", "30"], ["bob", None]]
-
-    @property
-    def columns(self):
-        return self._cols
-
-    def n_rows(self) -> int:
-        return len(self._rows)
-
-    def get(self, row, col):
-        idx = col if isinstance(col, int) else [c.name for c in self._cols].index(col)
-        return self._rows[row][idx]
+        super().__init__(["name", "age"], [["alice", "30"], ["bob", None]])
 
 
-def test_dataset_model_dimensions_and_data(qtbot) -> None:
+def test_dataset_model_dimensions_and_data(qtbot: QtBot) -> None:
     model = DatasetTableModel(_FakeDataset())
     assert model.rowCount() == 2
     assert model.columnCount() == 2

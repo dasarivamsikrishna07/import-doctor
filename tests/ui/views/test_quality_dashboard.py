@@ -2,30 +2,44 @@
 
 from __future__ import annotations
 
+from pytestqt.qtbot import QtBot
+
 from importdoctor.application.quality.summary import QualitySummary
 from importdoctor.ui.views.quality_dashboard_view import QualityDashboardView
 
 
-def _summary(**overrides: object) -> QualitySummary:
-    base = dict(
-        overall=82.0,
-        band="Fair",
-        ready=True,
-        total_rows=100,
-        total_issues=5,
-        errors=2,
-        warnings=2,
-        infos=1,
-        duplicates=3,
-        missing_required=1,
-        invalid_formats=2,
-        normalization_opportunities=4,
+def _summary(
+    *,
+    overall: float | None = 82.0,
+    band: str = "Fair",
+    ready: bool | None = True,
+    total_rows: int = 100,
+    total_issues: int = 5,
+    errors: int = 2,
+    warnings: int = 2,
+    infos: int = 1,
+    duplicates: int = 3,
+    missing_required: int = 1,
+    invalid_formats: int = 2,
+    normalization_opportunities: int = 4,
+) -> QualitySummary:
+    return QualitySummary(
+        overall=overall,
+        band=band,
+        ready=ready,
+        total_rows=total_rows,
+        total_issues=total_issues,
+        errors=errors,
+        warnings=warnings,
+        infos=infos,
+        duplicates=duplicates,
+        missing_required=missing_required,
+        invalid_formats=invalid_formats,
+        normalization_opportunities=normalization_opportunities,
     )
-    base.update(overrides)
-    return QualitySummary(**base)
 
 
-def test_set_summary_updates_all_metrics(qtbot) -> None:
+def test_set_summary_updates_all_metrics(qtbot: QtBot) -> None:
     view = QualityDashboardView()
     qtbot.addWidget(view)
     view.set_summary(_summary())
@@ -42,14 +56,14 @@ def test_set_summary_updates_all_metrics(qtbot) -> None:
     assert view.value_of("total_issues") == "5"
 
 
-def test_ready_chip_not_ready(qtbot) -> None:
+def test_ready_chip_not_ready(qtbot: QtBot) -> None:
     view = QualityDashboardView()
     qtbot.addWidget(view)
     view.set_summary(_summary(ready=False))
     assert "Not ready" in view.ready_text()
 
 
-def test_na_state_when_no_health_or_template(qtbot) -> None:
+def test_na_state_when_no_health_or_template(qtbot: QtBot) -> None:
     view = QualityDashboardView()
     qtbot.addWidget(view)
     view.set_summary(_summary(overall=None, band="N/A", ready=None))
@@ -57,14 +71,14 @@ def test_na_state_when_no_health_or_template(qtbot) -> None:
     assert "No target system" in view.ready_text()
 
 
-def test_large_counts_are_formatted(qtbot) -> None:
+def test_large_counts_are_formatted(qtbot: QtBot) -> None:
     view = QualityDashboardView()
     qtbot.addWidget(view)
     view.set_summary(_summary(total_rows=1234567))
     assert view.value_of("total_rows") == "1,234,567"
 
 
-def test_a_capped_band_says_why(qtbot) -> None:
+def test_a_capped_band_says_why(qtbot: QtBot) -> None:
     """ "98 Fair" with no explanation reads as a bug; name the errors that capped it."""
     view = QualityDashboardView()
     qtbot.addWidget(view)
@@ -74,7 +88,7 @@ def test_a_capped_band_says_why(qtbot) -> None:
     assert "1 error must be resolved" in reason
 
 
-def test_no_errors_means_no_explanation(qtbot) -> None:
+def test_no_errors_means_no_explanation(qtbot: QtBot) -> None:
     view = QualityDashboardView()
     qtbot.addWidget(view)
     view.set_summary(_summary(overall=99.0, band="Good", errors=0))

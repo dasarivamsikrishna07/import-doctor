@@ -9,12 +9,13 @@ from importdoctor.domain.models.issue import (
     LocationScope,
     Severity,
 )
+from importdoctor.domain.types import CellValue
 from importdoctor.infrastructure.fixers.suggested_value import SuggestedValueFixer
 from importdoctor.infrastructure.registry import build_default_registry
 from tests.fakes.fake_dataset import FakeDataset
 
 
-def _issue(preview: object | None, *, scope: LocationScope = LocationScope.CELL) -> Issue:
+def _issue(preview: CellValue, *, scope: LocationScope = LocationScope.CELL) -> Issue:
     location = Location(scope, 0, "name") if scope is LocationScope.CELL else Location(scope, row=0)
     return Issue(
         rule_id="whitespace.nbsp",

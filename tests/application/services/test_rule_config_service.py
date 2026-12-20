@@ -39,7 +39,7 @@ def test_required_field_exposes_collection_param(tmp_path: Path) -> None:
     assert param.type_name == "collection"
 
 
-def _all_default_on(service) -> set[str]:
+def _all_default_on(service: RuleConfigService) -> set[str]:
     """The ids that ship enabled — the starting point for "everything except X"."""
     return {v.rule_id for v in service.list_rules() if v.enabled_by_default}
 

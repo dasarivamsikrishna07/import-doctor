@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QTreeWidget,
     QWidget,
 )
+from pytestqt.qtbot import QtBot
 
 from importdoctor.ui.views.bulk_action_bar import BulkActionBar
 from importdoctor.ui.views.command_palette import CommandPalette
@@ -77,7 +78,9 @@ def _describe(widget: QWidget) -> str:
 
 
 @pytest.mark.parametrize(("name", "make"), _SCREENS, ids=[n for n, _ in _SCREENS])
-def test_controls_without_their_own_text_are_named(qtbot, name, make) -> None:
+def test_controls_without_their_own_text_are_named(
+    qtbot: QtBot, name: str, make: Callable[[], QWidget]
+) -> None:
     screen = make()
     qtbot.addWidget(screen)
 
@@ -92,7 +95,7 @@ def test_controls_without_their_own_text_are_named(qtbot, name, make) -> None:
 
 
 @pytest.mark.parametrize(("name", "make"), _SCREENS, ids=[n for n, _ in _SCREENS])
-def test_checkboxes_are_named(qtbot, name, make) -> None:
+def test_checkboxes_are_named(qtbot: QtBot, name: str, make: Callable[[], QWidget]) -> None:
     """A checkbox reads its label, but the label is often a fragment without context."""
     screen = make()
     qtbot.addWidget(screen)
@@ -106,7 +109,7 @@ def test_checkboxes_are_named(qtbot, name, make) -> None:
     assert unnamed == []
 
 
-def test_action_buttons_explain_themselves_in_the_status_bar(qtbot) -> None:
+def test_action_buttons_explain_themselves_in_the_status_bar(qtbot: QtBot) -> None:
     """A status tip is what a keyboard user reads when focus lands on a control.
 
     There were none anywhere in the application before this.

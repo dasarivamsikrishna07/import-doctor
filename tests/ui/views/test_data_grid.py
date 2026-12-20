@@ -2,36 +2,25 @@
 
 from __future__ import annotations
 
+from pytestqt.qtbot import QtBot
+
 from importdoctor.ui.views.data_grid_view import DataGridView
+from tests.fakes.fake_dataset import FakeDataset
 
 
-class _FakeDataset:
+class _FakeDataset(FakeDataset):
     def __init__(self) -> None:
-        from importdoctor.domain.models.column import ColumnSpec
-
-        self._cols = (ColumnSpec(name="name", index=0), ColumnSpec(name="age", index=1))
-        self._rows = [["alice", "30"], ["bob", "25"]]
-
-    @property
-    def columns(self):
-        return self._cols
-
-    def n_rows(self) -> int:
-        return len(self._rows)
-
-    def get(self, row, col):
-        idx = col if isinstance(col, int) else [c.name for c in self._cols].index(col)
-        return self._rows[row][idx]
+        super().__init__(["name", "age"], [["alice", "30"], ["bob", "25"]])
 
 
-def test_empty_state(qtbot) -> None:
+def test_empty_state(qtbot: QtBot) -> None:
     view = DataGridView()
     qtbot.addWidget(view)
     assert view._validate.isEnabled() is False
     assert view._export.isEnabled() is False
 
 
-def test_set_dataset_renders_and_enables(qtbot) -> None:
+def test_set_dataset_renders_and_enables(qtbot: QtBot) -> None:
     view = DataGridView()
     qtbot.addWidget(view)
     view.set_dataset(_FakeDataset(), source_name="people.csv")
@@ -41,7 +30,7 @@ def test_set_dataset_renders_and_enables(qtbot) -> None:
     assert view._export.isEnabled() is True
 
 
-def test_validate_and_export_signals(qtbot) -> None:
+def test_validate_and_export_signals(qtbot: QtBot) -> None:
     view = DataGridView()
     qtbot.addWidget(view)
     view.set_dataset(_FakeDataset())
@@ -51,7 +40,7 @@ def test_validate_and_export_signals(qtbot) -> None:
         view._export.click()
 
 
-def test_highlight_and_scroll_to_cell(qtbot) -> None:
+def test_highlight_and_scroll_to_cell(qtbot: QtBot) -> None:
     from PySide6.QtCore import Qt
 
     from importdoctor.domain.models.issue import Issue, Location, LocationScope, Severity
@@ -68,14 +57,14 @@ def test_highlight_and_scroll_to_cell(qtbot) -> None:
     assert view._table.currentIndex().column() == 0
 
 
-def test_scroll_to_unknown_column_is_safe(qtbot) -> None:
+def test_scroll_to_unknown_column_is_safe(qtbot: QtBot) -> None:
     view = DataGridView()
     qtbot.addWidget(view)
     view.set_dataset(_FakeDataset())
     view.scroll_to_cell(0, "nonexistent")  # no crash, no selection change
 
 
-def test_mark_and_clear_fixed(qtbot) -> None:
+def test_mark_and_clear_fixed(qtbot: QtBot) -> None:
     view = DataGridView()
     qtbot.addWidget(view)
     view.set_dataset(_FakeDataset())

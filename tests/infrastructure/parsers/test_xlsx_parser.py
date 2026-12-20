@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import openpyxl
@@ -11,13 +12,17 @@ from importdoctor.domain.errors import OperationCancelled, ParseError
 from importdoctor.domain.models.parsing import ParseResult
 from importdoctor.domain.models.session import ParseOptions
 from importdoctor.domain.ports import Parser
+from importdoctor.domain.types import CellValue
 from importdoctor.infrastructure.dataset.arrow_dataset import ArrowDatasetFactory
 from importdoctor.infrastructure.parsers.xlsx_parser import XlsxParser
 from tests.fakes.fake_ports import AlwaysCancel, NeverCancel
 
 
 def _make_xlsx(
-    path: Path, rows: list[list[object]], *, sheets: dict[str, list[list[object]]] | None = None
+    path: Path,
+    rows: Sequence[Sequence[CellValue]],
+    *,
+    sheets: Mapping[str, Sequence[Sequence[CellValue]]] | None = None,
 ) -> Path:
     wb = openpyxl.Workbook()
     ws = wb.active
@@ -104,7 +109,8 @@ def test_bad_file_raises_parse_error(tmp_path: Path) -> None:
 
 
 def test_sniff_preview_truncates_and_detects_header(tmp_path: Path) -> None:
-    rows = [["name", "age"]] + [[f"n{i}", i] for i in range(15)]
+    rows: list[list[CellValue]] = [["name", "age"]]
+    rows += [[f"n{i}", i] for i in range(15)]
     f = _make_xlsx(tmp_path / "d.xlsx", rows)
     sniff = XlsxParser().sniff(str(f))
     assert sniff.options.has_header is True

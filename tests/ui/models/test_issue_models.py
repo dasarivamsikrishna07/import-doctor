@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pytestqt.qtbot import QtBot
+
 from importdoctor.domain.models.issue import (
     Issue,
     Location,
@@ -29,7 +31,7 @@ def _issues() -> list[Issue]:
     ]
 
 
-def test_model_rows_and_columns(qtbot) -> None:
+def test_model_rows_and_columns(qtbot: QtBot) -> None:
     model = IssueListModel()
     model.set_issues(_issues())
     assert model.rowCount() == 3
@@ -50,7 +52,9 @@ def test_model_append_batch_inserts() -> None:
     model.set_issues(_issues()[:1])
     model.append_batch(_issues()[1:])
     assert model.rowCount() == 3
-    assert model.issue_at(2).rule_id == "encoding.non_printable"
+    issue = model.issue_at(2)
+    assert issue is not None
+    assert issue.rule_id == "encoding.non_printable"
 
 
 def test_model_clear() -> None:
@@ -181,7 +185,7 @@ def _cell(rule: str, severity: Severity, row: int, column: str, message: str) ->
     return Issue(rule, severity, message, Location(LocationScope.CELL, row, column))
 
 
-def test_severity_column_sorts_by_urgency_not_alphabetically(qtbot) -> None:
+def test_severity_column_sorts_by_urgency_not_alphabetically(qtbot: QtBot) -> None:
     """Errors must lead the list.
 
     Sorting the severity column compared the words, so "Warning" and "Info" outranked "Error"
@@ -203,7 +207,7 @@ def test_severity_column_sorts_by_urgency_not_alphabetically(qtbot) -> None:
     assert order == ["Error", "Warning", "Info"]
 
 
-def test_expanding_a_group_keeps_its_issues_under_the_summary(qtbot) -> None:
+def test_expanding_a_group_keeps_its_issues_under_the_summary(qtbot: QtBot) -> None:
     """Drill-down must stay attached; sorting used to scatter a group's issues."""
     from importdoctor.ui.views.issue_explorer_view import IssueExplorerView
 
@@ -228,7 +232,7 @@ def test_expanding_a_group_keeps_its_issues_under_the_summary(qtbot) -> None:
     assert rules[first + 31] == "casing.email_lowercase"
 
 
-def test_issue_location_reports_a_one_based_row(qtbot) -> None:
+def test_issue_location_reports_a_one_based_row(qtbot: QtBot) -> None:
     """The issue list must name the same row the grid and diff do."""
     model = IssueListModel()
     model.set_issues([_issue("whitespace.trim", Severity.WARNING, "space", row=0)])

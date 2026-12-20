@@ -17,7 +17,16 @@ import struct
 from pathlib import Path
 
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QGuiApplication, QImage, QPainter, QPainterPath, QPen
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QGuiApplication,
+    QImage,
+    QImageWriter,
+    QPainter,
+    QPainterPath,
+    QPen,
+)
 
 #: Matches "accent.default" in the light theme, so the icon belongs to the product.
 _ACCENT = QColor("#0072B2")
@@ -69,9 +78,11 @@ def png_bytes(image: QImage) -> bytes:
     store = QByteArray()
     buffer = QBuffer(store)
     buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-    image.save(buffer, "PNG")
+    # QImageWriter rather than QImage.save: PySide6 6.11 stubs type save()'s format as bytes,
+    # but the binding only accepts str at runtime, so no call to save() satisfies both.
+    QImageWriter(buffer, b"PNG").write(image)
     buffer.close()
-    return bytes(store)
+    return bytes(store.data())
 
 
 def build_ico(images: dict[int, bytes]) -> bytes:

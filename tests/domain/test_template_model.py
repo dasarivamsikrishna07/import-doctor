@@ -37,7 +37,9 @@ def test_to_dict_from_dict_round_trip() -> None:
     restored = Template.from_dict(original.to_dict())
     assert restored == original
     assert restored.metadata.version == 2
-    assert restored.schema.column("Email").required is True
+    email = restored.schema.column("Email")
+    assert email is not None
+    assert email.required is True
 
 
 def test_from_dict_defaults_metadata() -> None:
