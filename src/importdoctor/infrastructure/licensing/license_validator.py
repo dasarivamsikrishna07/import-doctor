@@ -66,9 +66,9 @@ class LicenseValidator:
         return License(
             edition=edition,
             license_type=license_type,
-            trial_expires_at=float(trial_expires_at)
-            if isinstance(trial_expires_at, (int, float))
-            else None,
+            trial_expires_at=(
+                float(trial_expires_at) if isinstance(trial_expires_at, (int, float)) else None
+            ),
             customer=str(payload.get("customer", "")),
             features=feature_set,
             key_id=str(payload.get("key_id", "")),

@@ -146,9 +146,7 @@ class _RecordingExportService(ExportService):
         return ExportResult(path=path, stats=ExportStats(0, 0, 0))
 
 
-def _make(
-    qtbot: QtBot, *, auto_validate: bool = True, tmp_path: Path | None = None
-) -> tuple[
+def _make(qtbot: QtBot, *, auto_validate: bool = True, tmp_path: Path | None = None) -> tuple[
     WorkspaceController,
     DataGridView,
     ValidationView,
@@ -293,9 +291,7 @@ def _dupe_report(controller: WorkspaceController) -> DuplicateReport:
     return report
 
 
-def _inject_whitespace_case(
-    qtbot: QtBot, tmp_path: Path, *, auto_validate: bool = False
-) -> tuple[
+def _inject_whitespace_case(qtbot: QtBot, tmp_path: Path, *, auto_validate: bool = False) -> tuple[
     tuple[
         WorkspaceController,
         DataGridView,

@@ -68,7 +68,7 @@ Stages 1–6 are **fail-fast and ordered**: a red earlier stage skips later ones
 
 Single fast job (Linux, one Python). Blocking. Mirrors `.pre-commit-config.yaml` so local and CI agree.
 
-- `ruff check` (lint, incl. security `S` ruleset) and `ruff format --check` / `black --check`.
+- `ruff check` (lint, incl. security `S` ruleset) and `black --check` (formatting; `black` is the one formatter, not `ruff format`).
 - `mypy --strict` across `src/` (app + SDK).
 - **import-linter** contracts (`lint-imports`) — enforces hexagonal layers and **domain purity** (no Qt/pandas/heavy libs in `domain`). Also asserted in-suite by `tests/architecture/test_import_lint.py`.
 - `pip-audit` for known-vulnerable dependencies.
@@ -81,7 +81,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --frozen --all-extras
-      - run: uv run ruff check . && uv run ruff format --check .
+      - run: uv run ruff check . && uv run black --check .
       - run: uv run mypy --strict src
       - run: uv run lint-imports        # import-linter contracts
       - run: uv run pip-audit

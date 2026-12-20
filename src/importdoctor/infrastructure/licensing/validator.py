@@ -170,9 +170,9 @@ def _license_from_payload(payload: dict[str, object], key_id: str, now: float) -
             license_type=license_type,
             trial_expires_at=expires_at,
             customer=str(payload.get("customer", "")),
-            features=frozenset(str(f) for f in features)
-            if isinstance(features, list)
-            else frozenset(),
+            features=(
+                frozenset(str(f) for f in features) if isinstance(features, list) else frozenset()
+            ),
             key_id=key_id,
         ),
         True,

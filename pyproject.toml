@@ -26,11 +26,16 @@ dependencies = [
 importdoctor = "importdoctor.main:run"
 
 [project.optional-dependencies]
-dev = ["mypy", "ruff", "import-linter", "pytest", "pytest-cov", "pytest-qt", "pytest-timeout"]
+dev = ["mypy", "ruff", "black", "import-linter", "pytest", "pytest-cov", "pytest-qt", "pytest-timeout"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/importdoctor"]
 artifacts = ["*.qss", "*.json", "*.ico", "*.png", "py.typed"]
+
+# Same line length and target as ruff, so black and ruff format agree on every file.
+[tool.black]
+line-length = 100
+target-version = ["py312"]
 
 [tool.ruff]
 line-length = 100

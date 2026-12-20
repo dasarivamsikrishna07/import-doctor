@@ -33,7 +33,7 @@ This document defines the enterprise coding standards every contribution to Impo
 
 | Concern | Tool | Gate |
 |---|---|---|
-| Formatting | `black` (+ `ruff format` compatible) | pre-commit + CI |
+| Formatting | `black` (configured in `[tool.black]`, line length 100) | pre-commit + CI |
 | Linting | `ruff` (E, F, I, UP, B, S, ANN, RUF, …) | pre-commit + CI |
 | Import sorting | `ruff` (isort rules `I`) | pre-commit + CI |
 | Type checking | `mypy --strict` | CI (blocking) |
@@ -48,7 +48,7 @@ All gates run in `.pre-commit-config.yaml` locally and again in `.github/workflo
 ## 2. Python style
 
 - **Target runtime:** Python 3.12+. Use modern syntax (PEP 604 unions `X | None`, PEP 585 builtins `list[str]`, `match` where it clarifies).
-- **Formatter is authority:** `black`/`ruff format` decide all whitespace, quotes (double), trailing commas. Never hand-format against the formatter.
+- **Formatter is authority:** `black` decides all whitespace, quotes (double), trailing commas. Never hand-format against the formatter. `ruff format` is not a substitute: it wraps assert messages and conditional expressions differently, so running both makes them undo each other.
 - **Line length:** **100 characters.** Comments and docstrings wrap at 100 too.
 - **Imports:** absolute imports only (no relative beyond a package's own `__init__` re-exports). Grouped stdlib / third-party / first-party, sorted by ruff. No wildcard imports. No conditional imports except documented optional-dependency shims in `infrastructure`.
 - **f-strings** for interpolation; never `%` or `.format` in new code. No f-strings in `logging` calls (see §8).

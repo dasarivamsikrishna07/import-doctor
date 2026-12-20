@@ -164,7 +164,8 @@ for name, industry, url in SOURCES:
     target = OUT / name
     try:
         # S310: the URL list above is a fixed literal of https endpoints.
-        request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (evaluation)"})  # noqa: S310
+        headers = {"User-Agent": "Mozilla/5.0 (evaluation)"}
+        request = urllib.request.Request(url, headers=headers)  # noqa: S310
         with urllib.request.urlopen(request, timeout=45) as response:  # noqa: S310
             data = response.read()
         target.write_bytes(data)

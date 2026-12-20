@@ -127,9 +127,9 @@ def test_action_buttons_explain_themselves_in_the_status_bar(qtbot: QtBot) -> No
 
         buttons = screen.findChildren(QPushButton)
         assert buttons, f"{name} has no buttons to check"
-        assert all(button.statusTip() for button in buttons), (
-            f"{name} has a button with no status tip"
-        )
+        assert all(
+            button.statusTip() for button in buttons
+        ), f"{name} has a button with no status tip"
 
 
 def test_no_button_label_eats_an_ampersand() -> None:

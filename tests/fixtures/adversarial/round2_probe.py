@@ -3,6 +3,7 @@
 The en dash below is the fixture: a cp1252 file has to contain a cp1252-specific character
 for the encoding check to mean anything.
 """
+
 # ruff: noqa: RUF001
 
 from __future__ import annotations

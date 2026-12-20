@@ -62,9 +62,9 @@ def test_no_source_file_hard_codes_an_email_address() -> None:
             for match in _EMAIL.finditer(line):
                 if not _is_example(match.group(0)):
                     offenders.append(f"{path.relative_to(REPO)}:{number}: {match.group(0)}")
-    assert offenders == [], (
-        "hard-coded email address; use constants.SUPPORT_EMAIL instead:\n" + "\n".join(offenders)
-    )
+    assert (
+        offenders == []
+    ), "hard-coded email address; use constants.SUPPORT_EMAIL instead:\n" + "\n".join(offenders)
 
 
 @pytest.mark.parametrize("relative", CUSTOMER_FACING)

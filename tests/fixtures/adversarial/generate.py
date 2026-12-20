@@ -3,6 +3,7 @@
 The odd characters and over-long literals below are the fixtures themselves -- smart quotes,
 mojibake and a formula-injection payload have to appear verbatim to be worth generating.
 """
+
 # ruff: noqa: RUF001, E501
 
 from __future__ import annotations

@@ -118,6 +118,6 @@ def test_the_customer_licence_reads_as_finished() -> None:
     text = (Path(__file__).resolve().parents[1] / "EULA.txt").read_text(encoding="utf-8")
     agreement = text.split("NOTE FOR THE OWNER")[0]
     for draft_marker in ("[CITY]", "to be completed", "placeholder", "solicitor", "TODO"):
-        assert draft_marker.lower() not in agreement.lower(), (
-            f"the customer-facing agreement contains {draft_marker!r}"
-        )
+        assert (
+            draft_marker.lower() not in agreement.lower()
+        ), f"the customer-facing agreement contains {draft_marker!r}"
