@@ -6,7 +6,7 @@ open -> validate -> export works end-to-end with everything the composition root
 
 from __future__ import annotations
 
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from importdoctor.application.services.export_service import ExportService
 from importdoctor.domain.models.export import ExportOptions
@@ -71,8 +71,11 @@ def test_windows_uses_the_appdata_tree_not_a_unix_dot_directory(monkeypatch) -> 
 
     monkeypatch.setattr(_sys, "platform", "win32")
     monkeypatch.setenv("LOCALAPPDATA", r"C:\Users\test\AppData\Local")
-    assert default_data_dir() == Path(r"C:\Users\test\AppData\Local\ImportDoctor")
-    assert default_log_dir() == Path(r"C:\Users\test\AppData\Local\ImportDoctor\logs")
+    # Compared as Windows paths so the check also runs on Linux and macOS, where the native Path
+    # type would keep the backslashes of LOCALAPPDATA and join on "/".
+    expected = PureWindowsPath(r"C:\Users\test\AppData\Local\ImportDoctor")
+    assert PureWindowsPath(default_data_dir()) == expected
+    assert PureWindowsPath(default_log_dir()) == expected / "logs"
 
 
 def test_macos_uses_library_paths(monkeypatch) -> None:

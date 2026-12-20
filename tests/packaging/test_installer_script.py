@@ -8,7 +8,7 @@ and a build takes minutes — so the agreement is asserted here instead.
 from __future__ import annotations
 
 import re
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 ISS = Path(__file__).resolve().parents[2] / "packaging" / "importdoctor.iss"
 
@@ -23,6 +23,12 @@ def _script() -> str:
     return ISS.read_text(encoding="utf-8")
 
 
+def _iss_path(source: str) -> PureWindowsPath:
+    """An Inno Setup path is a Windows path: on Linux and macOS ``Path`` would not split it at
+    the backslashes, so ``..\\dist\\EULA.txt`` would read as one long file name."""
+    return PureWindowsPath(source)
+
+
 def test_shortcuts_point_at_files_the_installer_actually_places() -> None:
     """A shortcut to a file nothing installs is a dead entry in the customer's Start Menu.
 
@@ -31,7 +37,7 @@ def test_shortcuts_point_at_files_the_installer_actually_places() -> None:
     in the source and reachable only by building and looking.
     """
     script = _script()
-    placed = {Path(m.group(1)).name.lower() for m in _ROOT_FILE.finditer(script)}
+    placed = {_iss_path(m.group(1)).name.lower() for m in _ROOT_FILE.finditer(script)}
     referenced = {
         name
         for name in (m.group(1).lower() for m in _APP_SHORTCUT.finditer(script))
@@ -47,7 +53,7 @@ def test_shortcuts_point_at_files_the_installer_actually_places() -> None:
 
 def test_the_terms_are_installed_where_a_customer_can_find_them() -> None:
     """A proprietary product must put its licence somewhere other than a bundle internals dir."""
-    placed = {Path(m.group(1)).name for m in _ROOT_FILE.finditer(_script())}
+    placed = {_iss_path(m.group(1)).name for m in _ROOT_FILE.finditer(_script())}
     for name in ("EULA.txt", "LICENSE.txt", "THIRD-PARTY-NOTICES.txt"):
         assert name in placed, f"{name} is not installed to the application root"
 
@@ -58,7 +64,8 @@ def test_referenced_source_files_exist() -> None:
         source = match.group(1)
         if "dist" in source:  # produced by PyInstaller, absent until a build has run
             continue
-        assert (ISS.parent / source).resolve().exists(), f"{source} does not exist"
+        resolved = ISS.parent.joinpath(*_iss_path(source).parts).resolve()
+        assert resolved.exists(), f"{source} does not exist"
 
 
 def test_the_installer_ships_the_stripped_licence_not_the_working_copy() -> None:

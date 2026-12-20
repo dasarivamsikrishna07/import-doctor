@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+
 from PySide6.QtGui import QAction
 
 from importdoctor.constants import APP_NAME
@@ -121,8 +123,11 @@ def test_dropping_a_file_opens_it(qtbot) -> None:
     seen: list[str] = []
     window.openPathRequested.connect(seen.append)
 
+    # An absolute path in the running platform's own form: "C:/..." is not absolute on Linux,
+    # where Qt turns it into "/C:/...".
+    target = "C:/data/customers.csv" if sys.platform == "win32" else "/data/customers.csv"
     mime = QMimeData()
-    mime.setUrls([QUrl.fromLocalFile("C:/data/customers.csv")])
+    mime.setUrls([QUrl.fromLocalFile(target)])
     event = QDropEvent(
         QPointF(1, 1),
         Qt.DropAction.CopyAction,
@@ -133,7 +138,7 @@ def test_dropping_a_file_opens_it(qtbot) -> None:
 
     window.dropEvent(event)
 
-    assert seen == ["C:/data/customers.csv"]
+    assert seen == [target]
 
 
 def test_dropping_several_files_is_declined(qtbot) -> None:
