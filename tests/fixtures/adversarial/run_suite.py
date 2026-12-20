@@ -48,13 +48,13 @@ for path in sorted(FILES.iterdir()):
         except ImportDoctorError as exc:
             verdict = "VALIDATION REFUSED"
             detail = f"{type(exc).__name__}: {exc}"
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # any untyped failure is exactly what this suite reports
             verdict = "!! VALIDATION CRASH"
             detail = f"{type(exc).__name__}: {exc}"
     except ImportDoctorError as exc:
         verdict = "REFUSED (typed)"
         detail = f"{type(exc).__name__}: {exc}"
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # any untyped failure is exactly what this suite reports
         verdict = "!! RAW CRASH"
         detail = f"{type(exc).__name__}: {str(exc)[:130]}"
         traceback.print_exc(limit=2)
